@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from app_adapters import FileIOAdapter
+from json_reader import read_json_file
 from legacy_backends import StandardFileIOBackend
 
 
@@ -155,7 +156,7 @@ def detect_dev_cases(dev_root, json_loader=None, include_data=False, file_io=Non
     """
     root = Path(dev_root)
     io = file_io or FileIOAdapter(StandardFileIOBackend())
-    loader = json_loader or io.read_json
+    loader = json_loader or read_json_file
     result = {"valid_cases": [], "invalid_cases": [], "errors": []}
     if include_data:
         result["case_data"] = {}
