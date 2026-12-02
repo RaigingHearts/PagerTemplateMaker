@@ -9,7 +9,6 @@ from PyQt5.QtWidgets import (QApplication, QCheckBox, QFileDialog, QGroupBox,
                              QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
 from preview_data import build_preview_context
-from json_reader import read_json_file
 from template_processor import apply_display_options, build_preview_html
 from app_adapters import FileIOAdapter, ConfigStoreAdapter
 from legacy_backends import StandardFileIOBackend, LegacyConfigStoreBackend
@@ -277,10 +276,10 @@ class TemplateDesignerApp(QMainWindow):
             self.set_settings(settings)
             if self.file_io.exists(config_filepath):
                 print(f"設定を {config_filepath} から読み込みました。")
-            except json.JSONDecodeError:
-                print(f"エラー: 設定ファイル {config_filepath} のJSON形式が不正です。")
-            except Exception as e:
-                print(f"設定ファイルの読み込み中にエラーが発生しました: {e}")
+        except json.JSONDecodeError:
+            print(f"エラー: 設定ファイル {config_filepath} のJSON形式が不正です。")
+        except Exception as e:
+            print(f"設定ファイルの読み込み中にエラーが発生しました: {e}")
 
     def save_settings(self):
         """現在のチェックボックスの状態を設定ファイルに保存する"""
