@@ -78,6 +78,13 @@ class DeveloperPreviewServiceTests(unittest.TestCase):
             shutil.copytree(DEV_ROOT / "empty-comments", malformed_case)
             shutil.copytree(DEV_ROOT / "empty-comments", valid_case)
 
+            video_path = malformed_case / "dummy-video-info.json"
+            with video_path.open("r", encoding="utf-8") as stream:
+                video_data = json.load(stream)
+            video_data["items"][0]["snippet"].pop("channelThumbnailUrl", None)
+            with video_path.open("w", encoding="utf-8") as stream:
+                json.dump(video_data, stream)
+
             channel_path = malformed_case / "dummy-channel-info.json"
             with channel_path.open("r", encoding="utf-8") as stream:
                 channel_data = json.load(stream)
