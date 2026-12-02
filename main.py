@@ -12,6 +12,7 @@ from bundled_preview_service import BundledPreviewService
 from template_processor import apply_display_options, build_preview_html
 from app_adapters import FileIOAdapter, ConfigStoreAdapter
 from legacy_backends import StandardFileIOBackend, LegacyConfigStoreBackend
+from app_logging import LoggerAdapter, StandardLoggerBackend
 
 
 class TemplateDesignerApp(QMainWindow):
@@ -20,12 +21,14 @@ class TemplateDesignerApp(QMainWindow):
         # Dependencies are injectable for tests and future foundation binding.
         self.file_io = file_io or FileIOAdapter(StandardFileIOBackend())
         default_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'default')
-        self.preview_service = BundledPreviewService(self.file_io, default_dir)
+        self.logger = logger or LoggerAdapter(StandardLoggerBackend())
+        self.preview_service = BundledPreviewService(
+            self.file_io, default_dir, logger=self.logger
+        )
         config_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
         self.config_store = config_store or ConfigStoreAdapter(
             LegacyConfigStoreBackend(self.file_io, config_filepath)
         )
-        self.logger = logger
         self.setWindowTitle("コメントテンプレートデザイナ")
         self.setGeometry(100, 100, 1200, 800) # ウィンドウサイズを設定
 
@@ -194,13 +197,13 @@ class TemplateDesignerApp(QMainWindow):
         if self.file_io.exists(default_html_path):
             self.html_editor.setPlainText(self.file_io.read_text(default_html_path))
         else:
-            print(f"警告: デフォルトHTMLテンプレートが見つかりません: {default_html_path}")
+            self.logger.warning(f"警告: デフォルトHTMLテンプレートが見つかりません: {default_html_path}")
 
         # CSSファイルの初期読み込み
         if self.file_io.exists(default_css_path):
             self.css_editor.setPlainText(self.file_io.read_text(default_css_path))
         else:
-            print(f"警告: デフォルトCSSファイルが見つかりません: {default_css_path}")
+            self.logger.warning(f"警告: デフォルトCSSファイルが見つかりません: {default_css_path}")
 
         self._do_update_preview() # 初期読み込み後にプレビューを更新
 
@@ -243,11 +246,11 @@ class TemplateDesignerApp(QMainWindow):
             settings = self.config_store.load_settings(self.get_settings())
             self.set_settings(settings)
             if self.file_io.exists(config_filepath):
-                print(f"設定を {config_filepath} から読み込みました。")
+                self.logger.info(f"設定を {config_filepath} から読み込みました。")
         except json.JSONDecodeError:
-            print(f"エラー: 設定ファイル {config_filepath} のJSON形式が不正です。")
+            self.logger.error(f"エラー: 設定ファイル {config_filepath} のJSON形式が不正です。")
         except Exception as e:
-            print(f"設定ファイルの読み込み中にエラーが発生しました: {e}")
+            self.logger.error(f"設定ファイルの読み込み中にエラーが発生しました: {e}")
 
     def save_settings(self):
         """現在のチェックボックスの状態を設定ファイルに保存する"""
@@ -255,9 +258,9 @@ class TemplateDesignerApp(QMainWindow):
         settings = self.get_settings()
         try:
             self.config_store.save_settings(settings)
-            print(f"設定を {config_filepath} に保存しました。")
+            self.logger.info(f"設定を {config_filepath} に保存しました。")
         except Exception as e:
-            print(f"設定ファイルの保存中にエラーが発生しました: {e}")
+            self.logger.error(f"設定ファイルの保存中にエラーが発生しました: {e}")
 
     def load_html(self):
         """HTMLファイルを読み込みエディタに表示"""
@@ -278,14 +281,14 @@ class TemplateDesignerApp(QMainWindow):
         # pager-template-maker直下のexample.htmlに保存
         output_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'example.html')
         self.file_io.write_text(output_filepath, processed_html_for_save)
-        print(f"HTMLファイルを {output_filepath} に保存しました。")
+        self.logger.info(f"HTMLファイルを {output_filepath} に保存しました。")
 
         # youtube-comments-pager/templates/example.html にもコピー
         target_pager_template_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'youtube-comments-pager', 'templates')
         self.file_io.ensure_directory(target_pager_template_dir)
         target_pager_filepath = os.path.join(target_pager_template_dir, 'example.html')
         self.file_io.write_text(target_pager_filepath, processed_html_for_save)
-        print(f"コピーを {target_pager_filepath} に保存しました。")
+        self.logger.info(f"コピーを {target_pager_filepath} に保存しました。")
         self.save_settings()
 
     def load_css(self):
@@ -301,7 +304,7 @@ class TemplateDesignerApp(QMainWindow):
         # pager-template-maker直下のexample.cssに保存
         output_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'example.css')
         self.file_io.write_text(output_filepath, '')
-        print(f"CSSファイルを {output_filepath} に保存しました。")
+        self.logger.info(f"CSSファイルを {output_filepath} に保存しました。")
         # youtube-comments-pager/static/css/style.css にもコピー (これはあくまで例で、通常はexample.cssをコピー先の名前にする)
         # 今回は、youtube-comments-pagerのstyle.cssを上書きする形にします。
         target_pager_css_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'youtube-comments-pager', 'static', 'css')
