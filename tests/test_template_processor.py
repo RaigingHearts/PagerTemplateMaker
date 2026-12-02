@@ -57,15 +57,23 @@ class TemplateProcessorTests(unittest.TestCase):
         )
         self.assertEqual(result, "<main>Sample title</main>")
 
-    def test_preview_html_preserves_rendered_asset_link_behavior(self):
+    def test_preview_html_embeds_css_after_jinja_rendering(self):
         result = build_preview_html(
             '<link rel="stylesheet" href="{{ static_url(\'css/style.css\') }}">',
             "body { color: red; }",
             self.context,
             {"channel_icon": True},
         )
-        self.assertIn('href="static/css/style.css"', result)
-        self.assertNotIn("<style>", result)
+        self.assertEqual(result, "<style>body { color: red; }</style>")
+
+    def test_preview_html_replaces_javascript_asset_after_jinja_rendering(self):
+        result = build_preview_html(
+            '<script src="{{ static_url(\'js/script.js\') }}"></script>',
+            "",
+            self.context,
+            {"channel_icon": True},
+        )
+        self.assertEqual(result, "<script></script>")
 
 
 if __name__ == "__main__":
