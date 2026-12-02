@@ -1,0 +1,72 @@
+"""Tests for GUI-independent template rendering and preview processing."""
+import unittest
+
+from template_processor import (
+    apply_display_options,
+    build_preview_html,
+    render_template,
+)
+
+
+class TemplateProcessorTests(unittest.TestCase):
+    def setUp(self):
+        self.context = {
+            "video": {"snippet": {"title": "Sample title"}},
+            "comments": [{"textDisplay": "Sample comment"}],
+            "channel_data": {},
+        }
+
+    def test_render_template_supports_jinja_variables_conditions_and_loops(self):
+        template = (
+            "{% if video %}<h1>{{ video.snippet.title }}</h1>{% endif %}"
+            "{% for comment in comments %}<p>{{ comment.textDisplay }}</p>{% endfor %}"
+        )
+        rendered = render_template(template, self.context)
+        self.assertEqual(
+            rendered,
+            "<h1>Sample title</h1><p>Sample comment</p>",
+        )
+
+    def test_render_template_provides_static_url_helper(self):
+        rendered = render_template(
+            '<link href="{{ static_url("css/style.css") }}">',
+            self.context,
+        )
+        self.assertEqual(rendered, '<link href="static/css/style.css">')
+
+    def test_existing_marker_processing_removes_percent_block_when_off(self):
+        result = apply_display_options(
+            "before %hidden% after",
+            {"channel_icon": False},
+        )
+        self.assertEqual(result, "before  after")
+
+    def test_existing_marker_processing_removes_percent_characters_when_on(self):
+        result = apply_display_options(
+            "before %visible% after",
+            {"channel_icon": True},
+        )
+        self.assertEqual(result, "before visible after")
+
+    def test_preview_html_removes_footer(self):
+        result = build_preview_html(
+            "<main>{{ video.snippet.title }}</main><footer>copyright</footer>",
+            "",
+            self.context,
+            {"channel_icon": True},
+        )
+        self.assertEqual(result, "<main>Sample title</main>")
+
+    def test_preview_html_preserves_rendered_asset_link_behavior(self):
+        result = build_preview_html(
+            '<link rel="stylesheet" href="{{ static_url(\'css/style.css\') }}">',
+            "body { color: red; }",
+            self.context,
+            {"channel_icon": True},
+        )
+        self.assertIn('href="static/css/style.css"', result)
+        self.assertNotIn("<style>", result)
+
+
+if __name__ == "__main__":
+    unittest.main()
