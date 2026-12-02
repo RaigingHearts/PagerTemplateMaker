@@ -8,7 +8,7 @@ from PyQt5.QtWidgets import (QApplication, QCheckBox, QFileDialog, QGroupBox,
                              QHBoxLayout, QMainWindow, QPushButton,
                              QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
-from preview_data import build_preview_context
+from bundled_preview_service import BundledPreviewService
 from template_processor import apply_display_options, build_preview_html
 from app_adapters import FileIOAdapter, ConfigStoreAdapter
 from legacy_backends import StandardFileIOBackend, LegacyConfigStoreBackend
@@ -19,6 +19,8 @@ class TemplateDesignerApp(QMainWindow):
         super().__init__()
         # Dependencies are injectable for tests and future foundation binding.
         self.file_io = file_io or FileIOAdapter(StandardFileIOBackend())
+        default_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'default')
+        self.preview_service = BundledPreviewService(self.file_io, default_dir)
         config_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
         self.config_store = config_store or ConfigStoreAdapter(
             LegacyConfigStoreBackend(self.file_io, config_filepath)
@@ -158,43 +160,9 @@ class TemplateDesignerApp(QMainWindow):
         self.preview_timer.stop()
         self.preview_timer.start()
 
-    def load_json_data(self, filepath):
-        """
-        指定されたJSONファイルからデータを読み込みます。
-        """
-        try:
-            return self.file_io.read_json(filepath)
-        except FileNotFoundError:
-            # print(f"エラー: ファイルが見つかりません - {filepath}") # 警告を減らすためコメントアウト
-            return None
-        except json.JSONDecodeError:
-            print(f"エラー: JSON形式が不正です - {filepath}")
-            return None
-
     def _get_dummy_data(self):
-        """Load only bundled default RAW files and build the preview context."""
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        dummy_dir = os.path.join(base_dir, 'default')
-
-        video_path = os.path.join(dummy_dir, 'dummy-video-info.json')
-        comments_path = os.path.join(dummy_dir, 'dummy-comments.json')
-        channel_path = os.path.join(dummy_dir, 'dummy-channel-info.json')
-
-        # Normal preview remains pinned to the bundled sample files.
-        video_data = self.load_json_data(video_path)
-        comments_raw_data = self.load_json_data(comments_path)
-        channel_data = self.load_json_data(channel_path)
-
-        return build_preview_context(
-            video_data,
-            comments_raw_data,
-            channel_data,
-            source_paths={
-                'video': video_path,
-                'comments': comments_path,
-                'channel': channel_path,
-            },
-        )
+        """Delegate standard preview data loading to the GUI-independent service."""
+        return self.preview_service.load_default_context()
 
     def _apply_toggle_markers(self, html_string):
         """Delegate the existing marker processing to the GUI-independent module."""
