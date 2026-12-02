@@ -7,6 +7,7 @@ import json
 import os
 
 from preview_data import build_preview_context
+from app_logging import LoggerAdapter, StandardLoggerBackend
 
 
 DEFAULT_RAW_FILES = {
@@ -19,9 +20,10 @@ DEFAULT_RAW_FILES = {
 class BundledPreviewService:
     """Prepare the standard preview from the bundled default data files."""
 
-    def __init__(self, file_io, default_dir):
+    def __init__(self, file_io, default_dir, logger=None):
         self._file_io = file_io
         self._default_dir = default_dir
+        self.logger = logger or LoggerAdapter(StandardLoggerBackend())
 
     def _load_json_data(self, filepath):
         """Preserve the GUI's previous missing/invalid JSON fallback behavior."""
@@ -30,7 +32,7 @@ class BundledPreviewService:
         except FileNotFoundError:
             return None
         except json.JSONDecodeError:
-            print("エラー: JSON形式が不正です - {}".format(filepath))
+            self.logger.error("エラー: JSON形式が不正です - {}".format(filepath))
             return None
 
     def load_default_context(self):
