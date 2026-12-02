@@ -1,8 +1,8 @@
 """GUI-independent HTML template rendering and preview processing.
 
 This module extracts the processing steps currently performed by
-TemplateDesignerApp. It intentionally preserves the existing marker and
-asset-replacement behavior; defining a new display-toggle marker format is
+TemplateDesignerApp. It preserves the existing marker behavior while fixing
+preview asset replacement; defining a new display-toggle marker format is
 outside this extraction.
 """
 import re
@@ -49,9 +49,8 @@ def render_template(html_template, preview_context):
 def apply_display_options(html_string, display_options):
     """Apply the existing percent-marker processing to an HTML string.
 
-    This is a behavior-preserving extraction, not a specification for
-    per-checkbox markers. The current implementation uses '%' for every
-    option and is known to be incomplete.
+    This is not a specification for per-checkbox markers. The current
+    implementation uses '%' for every option and is known to be incomplete.
     """
     processed_html = html_string
     for marker_key, option_key in DISPLAY_OPTION_KEYS:
@@ -78,18 +77,17 @@ def apply_display_options(html_string, display_options):
 
 def build_preview_html(html_template, css_content, preview_context,
                        display_options):
-    """Render the template and apply the existing preview-only processing."""
+    """Render the template and apply preview-only processing."""
     rendered_html = render_template(html_template, preview_context)
     processed_html = apply_display_options(rendered_html, display_options)
 
-    # Preserve the existing exact-string replacements. Since Jinja2 has
-    # already rendered static_url(), these may not match the rendered template.
+    # Replace the URLs after Jinja2 has expanded static_url().
     processed_html = processed_html.replace(
-        '<link rel="stylesheet" href="{{ static_url(\'css/style.css\') }}">',
+        '<link rel="stylesheet" href="static/css/style.css">',
         "<style>{}</style>".format(css_content),
     )
     processed_html = processed_html.replace(
-        '<script src="{{ static_url(\'js/script.js\') }}"></script>',
+        '<script src="static/js/script.js"></script>',
         "<script></script>",
     )
 
