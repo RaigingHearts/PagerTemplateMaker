@@ -1,6 +1,5 @@
 """GUI-independent YouTube comment preview-data transformations."""
 
-from pathlib import Path
 
 
 def process_youtube_comments(comments_data):
