@@ -78,12 +78,13 @@ class DeveloperPreviewServiceTests(unittest.TestCase):
             shutil.copytree(DEV_ROOT / "empty-comments", malformed_case)
             shutil.copytree(DEV_ROOT / "empty-comments", valid_case)
 
-            video_path = malformed_case / "dummy-video-info.json"
-            with video_path.open("r", encoding="utf-8") as stream:
-                video_data = json.load(stream)
-            video_data["items"][0]["snippet"].pop("channelThumbnailUrl", None)
-            with video_path.open("w", encoding="utf-8") as stream:
-                json.dump(video_data, stream)
+            for case_dir in (malformed_case, valid_case):
+                video_path = case_dir / "dummy-video-info.json"
+                with video_path.open("r", encoding="utf-8") as stream:
+                    video_data = json.load(stream)
+                video_data["items"][0]["snippet"].pop("channelThumbnailUrl", None)
+                with video_path.open("w", encoding="utf-8") as stream:
+                    json.dump(video_data, stream)
 
             channel_path = malformed_case / "dummy-channel-info.json"
             with channel_path.open("r", encoding="utf-8") as stream:
@@ -103,7 +104,10 @@ class DeveloperPreviewServiceTests(unittest.TestCase):
         malformed_video = result["preview_contexts"]["malformed-thumbnail"]["video"]
         valid_video = result["preview_contexts"]["valid-thumbnail"]["video"]
         self.assertNotIn("channelThumbnailUrl", malformed_video["snippet"])
-        self.assertIn("channelThumbnailUrl", valid_video["snippet"])
+        self.assertEqual(
+            valid_video["snippet"]["channelThumbnailUrl"],
+            "default/channel_icon.png",
+        )
 
     def test_missing_root_returns_detector_error_without_contexts(self):
         result = self.service.discover_cases(DEV_ROOT / "does-not-exist")
