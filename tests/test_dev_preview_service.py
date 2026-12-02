@@ -14,10 +14,25 @@ DEV_ROOT = ROOT / "dev"
 class RecordingFileIOBackend(StandardFileIOBackend):
     def __init__(self):
         self.json_reads = []
+        self.directory_reads = []
+        self.file_checks = []
+        self.directory_checks = []
 
     def read_json(self, path):
         self.json_reads.append(str(path))
         return super().read_json(path)
+
+    def list_directory(self, path):
+        self.directory_reads.append(str(path))
+        return super().list_directory(path)
+
+    def is_file(self, path):
+        self.file_checks.append(str(path))
+        return super().is_file(path)
+
+    def is_dir(self, path):
+        self.directory_checks.append(str(path))
+        return super().is_dir(path)
 
 
 class DeveloperPreviewServiceTests(unittest.TestCase):
@@ -37,6 +52,9 @@ class DeveloperPreviewServiceTests(unittest.TestCase):
             {path.name for path in result["valid_cases"]},
         )
         self.assertEqual(len(self.backend.json_reads), 12)
+        self.assertEqual(len(self.backend.directory_reads), 1)
+        self.assertTrue(self.backend.file_checks)
+        self.assertTrue(self.backend.directory_checks)
         for context in result["preview_contexts"].values():
             self.assertIn("video", context)
             self.assertIn("comments", context)
