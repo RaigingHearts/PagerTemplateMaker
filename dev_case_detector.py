@@ -143,9 +143,11 @@ def _validate_case(case_dir, json_loader):
     video_id, channel_id = _validate_video(video_data)
     _validate_channel(channel_data, channel_id)
     _validate_comments(comments_data, video_id, channel_id)
+    return {"video": video_data, "channel": channel_data,
+            "comments": comments_data}
 
 
-def detect_dev_cases(dev_root, json_loader=None):
+def detect_dev_cases(dev_root, json_loader=None, include_data=False):
     """Return valid and invalid direct-child cases under dev_root.
 
     The result has valid_cases (Path objects), invalid_cases (diagnostic
@@ -156,6 +158,8 @@ def detect_dev_cases(dev_root, json_loader=None):
     root = Path(dev_root)
     loader = json_loader or _read_json
     result = {"valid_cases": [], "invalid_cases": [], "errors": []}
+    if include_data:
+        result["case_data"] = {}
     if not root.is_dir():
         result["errors"].append("dev root does not exist or is not a directory: {}".format(root))
         return result
@@ -171,7 +175,7 @@ def detect_dev_cases(dev_root, json_loader=None):
         if case_dir.name in EXCLUDED_CASE_NAMES:
             continue
         try:
-            _validate_case(case_dir, loader)
+            case_data = _validate_case(case_dir, loader)
         except _CaseValidationError as error:
             result["invalid_cases"].append({
                 "name": case_dir.name,
@@ -187,4 +191,6 @@ def detect_dev_cases(dev_root, json_loader=None):
             })
         else:
             result["valid_cases"].append(case_dir)
+            if include_data:
+                result["case_data"][case_dir.name] = case_data
     return result
