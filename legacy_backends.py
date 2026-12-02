@@ -1,0 +1,53 @@
+"""Legacy-compatible concrete backends for the adapter contracts.
+
+These implementations preserve PagerTemplateMaker's current local file formats.
+They are a compatibility bridge, not an import or runtime dependency on the
+separate common-foundation reference repository.
+"""
+import json
+import os
+
+
+class StandardFileIOBackend:
+    """UTF-8 and JSON operations implemented with the Python standard library."""
+
+    def read_text(self, path):
+        with open(path, "r", encoding="utf-8") as file:
+            return file.read()
+
+    def write_text(self, path, content):
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(content)
+
+    def read_json(self, path):
+        with open(path, "r", encoding="utf-8") as file:
+            return json.load(file)
+
+    def write_json(self, path, data):
+        with open(path, "w", encoding="utf-8") as file:
+            json.dump(data, file, indent=4, ensure_ascii=False)
+
+    def exists(self, path):
+        return os.path.exists(path)
+
+    def ensure_directory(self, path):
+        os.makedirs(path, exist_ok=True)
+
+
+class LegacyConfigStoreBackend:
+    """Keep the existing flat config.json format while exposing the store API."""
+
+    def __init__(self, file_io, config_path):
+        self._file_io = file_io
+        self._config_path = config_path
+
+    def load_settings(self, namespace, defaults):
+        # The legacy file has no namespace wrapper. Namespace is accepted by
+        # the contract but intentionally maps to the existing single config.
+        if not self._file_io.exists(self._config_path):
+            return defaults
+        return self._file_io.read_json(self._config_path)
+
+    def save_settings(self, namespace, settings):
+        # Keep the current flat JSON schema and UTF-8/indentation behavior.
+        self._file_io.write_json(self._config_path, settings)
