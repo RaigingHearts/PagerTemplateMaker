@@ -16,6 +16,9 @@ class FileIOAdapter:
       read_json(path) -> decoded value
       write_json(path, data) -> None
       exists(path) -> bool
+      is_file(path) -> bool
+      is_dir(path) -> bool
+      list_directory(path) -> list of child names
       ensure_directory(path) -> None
 
     Exceptions from the backend are intentionally propagated unchanged.
@@ -38,6 +41,15 @@ class FileIOAdapter:
 
     def exists(self, path):
         return self._backend.exists(path)
+
+    def is_file(self, path):
+        return self._backend.is_file(path)
+
+    def is_dir(self, path):
+        return self._backend.is_dir(path)
+
+    def list_directory(self, path):
+        return self._backend.list_directory(path)
 
     def ensure_directory(self, path):
         return self._backend.ensure_directory(path)
