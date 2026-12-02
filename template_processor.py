@@ -5,9 +5,10 @@ TemplateDesignerApp. It preserves the existing marker behavior while fixing
 preview asset replacement; defining a new display-toggle marker format is
 outside this extraction.
 """
+import os
 import re
 
-from jinja2 import Environment
+from jinja2 import Environment, FileSystemLoader
 
 
 DISPLAY_OPTION_KEYS = (
@@ -26,13 +27,15 @@ DISPLAY_OPTION_KEYS = (
 )
 
 
-def render_template(html_template, preview_context):
+def render_template(html_template, preview_context, template_root=None):
     """Render an HTML/Jinja2 template using the preview context.
 
     Only the video and comments values are currently passed to Jinja2, matching
     the existing preview implementation.
     """
-    environment = Environment()
+    if template_root is None:
+        template_root = os.path.dirname(os.path.abspath(__file__))
+    environment = Environment(loader=FileSystemLoader(template_root))
     template = environment.from_string(html_template)
 
     def static_url(path):
@@ -76,9 +79,11 @@ def apply_display_options(html_string, display_options):
 
 
 def build_preview_html(html_template, css_content, preview_context,
-                       display_options):
+                       display_options, template_root=None):
     """Render the template and apply preview-only processing."""
-    rendered_html = render_template(html_template, preview_context)
+    rendered_html = render_template(
+        html_template, preview_context, template_root=template_root
+    )
     processed_html = apply_display_options(rendered_html, display_options)
 
     # Replace the URLs after Jinja2 has expanded static_url().
