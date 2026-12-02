@@ -22,10 +22,13 @@ def _require(condition, message):
         raise _CaseValidationError(message)
 
 
-def _required_text(mapping, key, label):
+def _required_text(mapping, key, label, allow_empty=False):
     value = mapping.get(key) if isinstance(mapping, dict) else None
-    _require(isinstance(value, str) and bool(value.strip()),
-             "{} is missing or is not a non-empty string".format(label))
+    _require(isinstance(value, str),
+             "{} is missing or is not a string".format(label))
+    if not allow_empty:
+        _require(bool(value.strip()),
+                 "{} must be a non-empty string".format(label))
     return value
 
 
@@ -46,7 +49,7 @@ def _validate_video(data):
     _require(isinstance(snippet, dict), "video items[0].snippet must be an object")
     channel_id = _required_text(snippet, "channelId", "video snippet.channelId")
     _required_text(snippet, "title", "video snippet.title")
-    _required_text(snippet, "description", "video snippet.description")
+    _required_text(snippet, "description", "video snippet.description", allow_empty=True)
     return video_id, channel_id
 
 
@@ -78,9 +81,9 @@ def _validate_comment_record(record, label, expected_video_id,
              "{}.snippet.channelId does not match the channel ID".format(label))
     _required_text(snippet, "authorDisplayName",
                    "{}.snippet.authorDisplayName".format(label))
-    _required_text(snippet, "textDisplay", "{}.snippet.textDisplay".format(label))
+    _required_text(snippet, "textDisplay", "{}.snippet.textDisplay".format(label), allow_empty=True)
     _required_text(snippet, "publishedAt", "{}.snippet.publishedAt".format(label))
-    _require(isinstance(snippet.get("likeCount"), int),
+    _require(isinstance(snippet.get("likeCount"), int) and not isinstance(snippet.get("likeCount"), bool),
              "{}.snippet.likeCount must be an integer".format(label))
     if expected_parent_id is not None:
         _require(snippet.get("parentId") == expected_parent_id,

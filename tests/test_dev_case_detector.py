@@ -133,6 +133,32 @@ class DevCaseDetectorTests(unittest.TestCase):
         self.assertIn("parentId does not match",
                       result["invalid_cases"][0]["errors"][0])
 
+    def test_empty_display_strings_are_valid(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            case = self._copy_case("long-comment", Path(temp_dir))
+            video_path = case / "dummy-video-info.json"
+            video = json.loads(video_path.read_text(encoding="utf-8"))
+            video["items"][0]["snippet"]["description"] = ""
+            video_path.write_text(json.dumps(video), encoding="utf-8")
+            comments_path = case / "dummy-comments.json"
+            comments = json.loads(comments_path.read_text(encoding="utf-8"))
+            comments[0]["items"][0]["snippet"]["topLevelComment"]["snippet"]["textDisplay"] = ""
+            comments_path.write_text(json.dumps(comments), encoding="utf-8")
+            result = detect_dev_cases(temp_dir)
+        self.assertEqual([path.name for path in result["valid_cases"]], ["long-comment"])
+        self.assertEqual(result["invalid_cases"], [])
+
+    def test_boolean_like_count_is_invalid(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            case = self._copy_case("long-comment", Path(temp_dir))
+            path = case / "dummy-comments.json"
+            comments = json.loads(path.read_text(encoding="utf-8"))
+            comments[0]["items"][0]["snippet"]["topLevelComment"]["snippet"]["likeCount"] = True
+            path.write_text(json.dumps(comments), encoding="utf-8")
+            result = detect_dev_cases(temp_dir)
+        self.assertIn("likeCount must be an integer",
+                      result["invalid_cases"][0]["errors"][0])
+
     def test_one_invalid_case_does_not_hide_other_cases(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             base = Path(temp_dir)
