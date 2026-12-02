@@ -1,0 +1,65 @@
+"""Adapters that isolate PagerTemplateMaker from shared foundation APIs.
+
+The backend objects passed to these adapters must implement the small contract
+documented here. This module intentionally imports no shared-foundation package
+and no GUI framework; the concrete backend can be supplied once its API is
+confirmed.
+"""
+
+
+class FileIOAdapter:
+    """Expose the agreed generic file-I/O contract over an injected backend.
+
+    Backend methods:
+      read_text(path) -> str
+      write_text(path, content) -> None
+      read_json(path) -> decoded value
+      write_json(path, data) -> None
+      exists(path) -> bool
+      ensure_directory(path) -> None
+
+    Exceptions from the backend are intentionally propagated unchanged.
+    """
+
+    def __init__(self, backend):
+        self._backend = backend
+
+    def read_text(self, path):
+        return self._backend.read_text(path)
+
+    def write_text(self, path, content):
+        return self._backend.write_text(path, content)
+
+    def read_json(self, path):
+        return self._backend.read_json(path)
+
+    def write_json(self, path, data):
+        return self._backend.write_json(path, data)
+
+    def exists(self, path):
+        return self._backend.exists(path)
+
+    def ensure_directory(self, path):
+        return self._backend.ensure_directory(path)
+
+
+class ConfigStoreAdapter:
+    """Expose settings persistence through an injected configuration backend.
+
+    Backend methods:
+      load_settings(namespace, defaults) -> settings mapping
+      save_settings(namespace, settings) -> None
+
+    The namespace is explicit so the common store can keep Maker settings
+    separate from settings belonging to other applications.
+    """
+
+    def __init__(self, backend, namespace="template_designer"):
+        self._backend = backend
+        self._namespace = namespace
+
+    def load_settings(self, defaults):
+        return self._backend.load_settings(self._namespace, defaults)
+
+    def save_settings(self, settings):
+        return self._backend.save_settings(self._namespace, settings)
