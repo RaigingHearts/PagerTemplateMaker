@@ -30,6 +30,15 @@ class StandardFileIOBackend:
     def exists(self, path):
         return os.path.exists(path)
 
+    def is_file(self, path):
+        return os.path.isfile(path)
+
+    def is_dir(self, path):
+        return os.path.isdir(path)
+
+    def list_directory(self, path):
+        return os.listdir(path)
+
     def ensure_directory(self, path):
         os.makedirs(path, exist_ok=True)
 
