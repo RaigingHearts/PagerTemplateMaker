@@ -311,7 +311,7 @@ class TemplateDesignerApp(QMainWindow):
         self.file_io.ensure_directory(target_pager_css_dir)
         target_pager_filepath = os.path.join(target_pager_css_dir, 'style.css') # style.cssを上書き
         self.file_io.write_text(target_pager_filepath, self.css_editor.toPlainText())
-        print(f"コピーを {target_pager_filepath} に保存しました。")
+        self.logger.info(f"コピーを {target_pager_filepath} に保存しました。")
         self.save_settings() # CSS保存時に設定も保存
 
 
