@@ -1,12 +1,14 @@
 """Tests for the bundled default preview service."""
 import tempfile
 import unittest
+from pathlib import Path
 
 from app_adapters import FileIOAdapter
 from bundled_preview_service import BundledPreviewService, DEFAULT_RAW_FILES
 from legacy_backends import StandardFileIOBackend
 
 
+ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = ROOT / "default"
 
 
