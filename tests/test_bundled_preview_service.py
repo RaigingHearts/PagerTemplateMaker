@@ -1,5 +1,5 @@
 """Tests for the bundled default preview service."""
-from pathlib import Path
+import tempfile
 import unittest
 
 from app_adapters import FileIOAdapter
@@ -7,7 +7,6 @@ from bundled_preview_service import BundledPreviewService, DEFAULT_RAW_FILES
 from legacy_backends import StandardFileIOBackend
 
 
-ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = ROOT / "default"
 
 
@@ -44,11 +43,10 @@ class BundledPreviewServiceTests(unittest.TestCase):
         self.assertIn("channelThumbnailUrl", context["video"]["snippet"])
 
     def test_missing_bundled_files_preserve_invalid_context_error(self):
-        missing_dir = ROOT / "tests" / "missing-bundled-preview-data"
-        service = BundledPreviewService(self.file_io, str(missing_dir))
-
-        with self.assertRaisesRegex(ValueError, "video data"):
-            service.load_default_context()
+        with tempfile.TemporaryDirectory() as missing_dir:
+            service = BundledPreviewService(self.file_io, missing_dir)
+            with self.assertRaisesRegex(ValueError, "video data"):
+                service.load_default_context()
 
 
 if __name__ == "__main__":
