@@ -1,5 +1,7 @@
 """Tests for GUI-independent template rendering and preview processing."""
+import tempfile
 import unittest
+from pathlib import Path
 
 from template_processor import (
     apply_display_options,
@@ -25,6 +27,21 @@ class TemplateProcessorTests(unittest.TestCase):
         self.assertEqual(
             rendered,
             "<h1>Sample title</h1><p>Sample comment</p>",
+        )
+
+    def test_render_template_supports_file_includes(self):
+        with tempfile.TemporaryDirectory() as temporary_root:
+            include_path = Path(temporary_root) / "fragment.html"
+            include_path.write_text("<strong>Included fragment</strong>", encoding="utf-8")
+            rendered = render_template(
+                '<main>{% include "fragment.html" %}</main>',
+                self.context,
+                template_root=temporary_root,
+            )
+
+        self.assertEqual(
+            rendered,
+            "<main><strong>Included fragment</strong></main>",
         )
 
     def test_render_template_provides_static_url_helper(self):
