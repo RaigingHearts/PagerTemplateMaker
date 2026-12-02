@@ -3,6 +3,7 @@ import os
 import tempfile
 import unittest
 
+from app_adapters import FileIOAdapter, ConfigStoreAdapter
 from legacy_backends import LegacyConfigStoreBackend, StandardFileIOBackend
 
 
@@ -59,6 +60,15 @@ class LegacyConfigStoreBackendTests(unittest.TestCase):
             parsed = json.load(file)
         self.assertEqual(parsed, settings)
         self.assertNotIn("template_designer", parsed)
+
+    def test_adapter_stack_preserves_existing_config_contract(self):
+        file_io_adapter = FileIOAdapter(self.file_io)
+        backend = LegacyConfigStoreBackend(file_io_adapter, self.path)
+        config_adapter = ConfigStoreAdapter(backend)
+        settings = {"channel_icon": True, "comment_meta": False}
+
+        config_adapter.save_settings(settings)
+        self.assertEqual(config_adapter.load_settings({}), settings)
 
 
 if __name__ == "__main__":
