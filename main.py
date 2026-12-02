@@ -12,6 +12,8 @@ from PyQt5.QtWidgets import (QApplication, QCheckBox, QFileDialog, QGroupBox,
                              QHBoxLayout, QMainWindow, QPushButton,
                              QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
+from preview_data import build_preview_context
+
 
 class TemplateDesignerApp(QMainWindow):
     def __init__(self):
@@ -164,47 +166,8 @@ class TemplateDesignerApp(QMainWindow):
             print(f"エラー: JSON形式が不正です - {filepath}")
             return None
 
-    def process_youtube_comments(self, comments_data):
-        """
-        YouTube APIのコメントデータをツリー構造（トップレベルと返信）に整理します。
-        comments_dataがリストの場合（APIレスポンスの形式）に対応します。
-        """
-        processed_comments = []
-        # comments_dataがリストであり、かつ最初の要素が辞書で'items'キーを持つことを確認
-        if isinstance(comments_data, list) and comments_data and 'items' in comments_data[0]:
-            for item in comments_data[0]['items']:
-                top_level_comment = item['snippet']['topLevelComment']
-                comment_info = {
-                    'id': top_level_comment['id'],
-                    'authorDisplayName': top_level_comment['snippet']['authorDisplayName'],
-                    'authorProfileImageUrl': top_level_comment['snippet'].get('authorProfileImageUrl', ''), # チャンネルアイコンURLを追加
-                    'textDisplay': top_level_comment['snippet']['textDisplay'],
-                    'publishedAt': top_level_comment['snippet']['publishedAt'],
-                    'likeCount': top_level_comment['snippet']['likeCount'],
-                    'replies': [] # 返信コメントを格納するリスト
-                }
-
-                # 返信コメントが存在する場合
-                if 'replies' in item:
-                    for reply in item['replies']['comments']:
-                        reply_info = {
-                            'id': reply['id'],
-                            'authorDisplayName': reply['snippet']['authorDisplayName'],
-                            'authorProfileImageUrl': reply['snippet'].get('authorProfileImageUrl', ''), # チャンネルアイコンURLを追加
-                            'textDisplay': reply['snippet']['textDisplay'],
-                            'publishedAt': reply['snippet']['publishedAt'],
-                            'likeCount': reply['snippet']['likeCount']
-                        }
-                        comment_info['replies'].append(reply_info)
-                processed_comments.append(comment_info)
-        return processed_comments
-
     def _get_dummy_data(self):
-        """固定の同梱サンプルデータを読み込み、プレビュー用コンテキストを作成します。
-
-        メーカー直下に手動配置された実データは、通常プレビューには使用しません。
-        開発者用の実データ確認は、通常プレビューとは分離した手順で行います。
-        """
+        """Load only bundled default RAW files and build the preview context."""
         base_dir = os.path.dirname(os.path.abspath(__file__))
         dummy_dir = os.path.join(base_dir, 'default')
 
@@ -212,58 +175,21 @@ class TemplateDesignerApp(QMainWindow):
         comments_path = os.path.join(dummy_dir, 'dummy-comments.json')
         channel_path = os.path.join(dummy_dir, 'dummy-channel-info.json')
 
-        # 同梱サンプルを必ず使用する。ファイル欠落・JSON不正を別データで隠さない。
+        # Normal preview remains pinned to the bundled sample files.
         video_data = self.load_json_data(video_path)
         comments_raw_data = self.load_json_data(comments_path)
         channel_data = self.load_json_data(channel_path)
 
-        if not isinstance(video_data, dict) or not isinstance(video_data.get('items'), list) or not video_data['items']:
-            raise ValueError(f"プレビュー用ダミー動画情報の構造が不正です: {video_path}")
-        if not isinstance(comments_raw_data, list) or not comments_raw_data:
-            raise ValueError(f"プレビュー用ダミーコメント情報の構造が不正です: {comments_path}")
-        if not isinstance(comments_raw_data[0], dict) or not isinstance(comments_raw_data[0].get('items'), list):
-            raise ValueError(f"プレビュー用ダミーコメント情報のitems構造が不正です: {comments_path}")
-        if not isinstance(channel_data, dict) or not isinstance(channel_data.get('items'), list) or not channel_data['items']:
-            raise ValueError(f"プレビュー用ダミーチャンネル情報の構造が不正です: {channel_path}")
-
-        video_item = video_data['items'][0]
-        video_snippet = video_item.get('snippet')
-        channel_snippet = channel_data['items'][0].get('snippet')
-        if not isinstance(video_snippet, dict):
-            raise ValueError(f"プレビュー用ダミー動画情報にsnippetがありません: {video_path}")
-        if not isinstance(channel_snippet, dict):
-            raise ValueError(f"プレビュー用ダミーチャンネル情報にsnippetがありません: {channel_path}")
-
-        # サンプルRaw同士の関連IDが一致していることを確認する。
-        video_id = video_item.get('id')
-        channel_id = channel_data['items'][0].get('id')
-        if not video_id or not channel_id:
-            raise ValueError("プレビュー用ダミー動画／チャンネル情報にIDがありません")
-        if video_snippet.get('channelId') != channel_id:
-            raise ValueError("プレビュー用ダミー動画情報とチャンネル情報のchannelIdが一致しません")
-
-        for thread in comments_raw_data[0]['items']:
-            snippet = thread.get('snippet', {})
-            if snippet.get('videoId') != video_id:
-                raise ValueError("プレビュー用ダミーコメント情報のvideoIdが動画情報と一致しません")
-            if snippet.get('channelId') != channel_id:
-                raise ValueError("プレビュー用ダミーコメント情報のchannelIdがチャンネル情報と一致しません")
-
-        processed_comments = self.process_youtube_comments(comments_raw_data)
-
-        if channel_snippet.get('thumbnails', {}).get('high', {}).get('url'):
-            video_snippet['channelThumbnailUrl'] = channel_snippet['thumbnails']['high']['url']
-        if 'channelTitle' not in video_snippet:
-            video_snippet['channelTitle'] = channel_snippet.get('title', '不明なチャンネル')
-
-        if 'description' in video_snippet:
-            video_snippet['description'] = video_snippet['description'].replace('\n', '<br>')
-
-        return {
-            'video': video_item,
-            'comments': processed_comments,
-            'channel_data': channel_data
-        }
+        return build_preview_context(
+            video_data,
+            comments_raw_data,
+            channel_data,
+            source_paths={
+                'video': video_path,
+                'comments': comments_path,
+                'channel': channel_path,
+            },
+        )
 
     def _apply_toggle_markers(self, html_string):
         """
