@@ -25,6 +25,18 @@ class FileBackend:
         self.calls.append(("exists", path))
         return True
 
+    def is_file(self, path):
+        self.calls.append(("is_file", path))
+        return True
+
+    def is_dir(self, path):
+        self.calls.append(("is_dir", path))
+        return True
+
+    def list_directory(self, path):
+        self.calls.append(("list_directory", path))
+        return ["child"]
+
     def ensure_directory(self, path):
         self.calls.append(("ensure_directory", path))
 
@@ -52,6 +64,9 @@ class FileIOAdapterTests(unittest.TestCase):
         self.assertEqual(adapter.read_json("sample.json"), {"loaded": True})
         adapter.write_json("sample.json", payload)
         self.assertTrue(adapter.exists("sample.txt"))
+        self.assertTrue(adapter.is_file("sample.txt"))
+        self.assertTrue(adapter.is_dir("sample-dir"))
+        self.assertEqual(adapter.list_directory("sample-dir"), ["child"])
         adapter.ensure_directory("sample-dir")
 
         self.assertEqual(
@@ -62,6 +77,9 @@ class FileIOAdapterTests(unittest.TestCase):
                 ("read_json", "sample.json"),
                 ("write_json", "sample.json", payload),
                 ("exists", "sample.txt"),
+                ("is_file", "sample.txt"),
+                ("is_dir", "sample-dir"),
+                ("list_directory", "sample-dir"),
                 ("ensure_directory", "sample-dir"),
             ],
         )
