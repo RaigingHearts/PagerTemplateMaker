@@ -1,5 +1,8 @@
 """Tests for the injected developer RAW preview service."""
+import json
 from pathlib import Path
+import shutil
+import tempfile
 import unittest
 
 from app_adapters import FileIOAdapter
@@ -66,6 +69,34 @@ class DeveloperPreviewServiceTests(unittest.TestCase):
         self.assertEqual(sample["comments"], [])
         self.assertIn("channelThumbnailUrl",
                       sample["video"]["snippet"])
+
+    def test_malformed_optional_thumbnail_does_not_stop_other_cases(self):
+        with tempfile.TemporaryDirectory() as temporary_root:
+            root = Path(temporary_root)
+            malformed_case = root / "malformed-thumbnail"
+            valid_case = root / "valid-thumbnail"
+            shutil.copytree(DEV_ROOT / "empty-comments", malformed_case)
+            shutil.copytree(DEV_ROOT / "empty-comments", valid_case)
+
+            channel_path = malformed_case / "dummy-channel-info.json"
+            with channel_path.open("r", encoding="utf-8") as stream:
+                channel_data = json.load(stream)
+            channel_data["items"][0]["snippet"]["thumbnails"]["high"] = "invalid-value"
+            with channel_path.open("w", encoding="utf-8") as stream:
+                json.dump(channel_data, stream)
+
+            result = self.service.discover_cases(root)
+
+        self.assertEqual(result["errors"], [])
+        self.assertEqual(result["invalid_cases"], [])
+        self.assertEqual({path.name for path in result["valid_cases"]},
+                         {"malformed-thumbnail", "valid-thumbnail"})
+        self.assertIn("malformed-thumbnail", result["preview_contexts"])
+        self.assertIn("valid-thumbnail", result["preview_contexts"])
+        malformed_video = result["preview_contexts"]["malformed-thumbnail"]["video"]
+        valid_video = result["preview_contexts"]["valid-thumbnail"]["video"]
+        self.assertNotIn("channelThumbnailUrl", malformed_video["snippet"])
+        self.assertIn("channelThumbnailUrl", valid_video["snippet"])
 
     def test_missing_root_returns_detector_error_without_contexts(self):
         result = self.service.discover_cases(DEV_ROOT / "does-not-exist")
