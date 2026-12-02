@@ -1,11 +1,7 @@
 # pager-template-maker/main.py # コピーペースト作業での識別用、除去しないように。
 import json  # 設定保存・読み込み用
 import os
-import re  # 正規表現用
 import sys
-
-from jinja2 import (Environment, FileSystemLoader,  # Templateをインポート
-                    Template)
 from PyQt5.QtCore import Qt, QTimer, QUrl
 from PyQt5.QtWebEngineWidgets import QWebEngineView
 from PyQt5.QtWidgets import (QApplication, QCheckBox, QFileDialog, QGroupBox,
@@ -14,6 +10,7 @@ from PyQt5.QtWidgets import (QApplication, QCheckBox, QFileDialog, QGroupBox,
 
 from preview_data import build_preview_context
 from json_reader import read_json_file
+from template_processor import apply_display_options, build_preview_html
 
 
 class TemplateDesignerApp(QMainWindow):
@@ -192,86 +189,21 @@ class TemplateDesignerApp(QMainWindow):
         )
 
     def _apply_toggle_markers(self, html_string):
-        """
-        HTML文字列内のSTART/ENDマーカーをチェックボックスの状態に基づいて処理します。
-        チェックOFFの場合はブロックを削除、ONの場合はマーカーのみ削除。
-        """
-        elements_to_toggle = {
-            'CHANNEL_ICON': self.checkbox_channel_icon.isChecked(), # 新しいチェックボックスの状態
-            'VIDEO_TITLE': self.checkbox_video_title.isChecked(),
-            'VIDEO_DESCRIPTION': self.checkbox_video_description.isChecked(),
-            'VIDEO_THUMBNAIL': self.checkbox_video_thumbnail.isChecked(),
-            'VIDEO_META': self.checkbox_video_meta.isChecked(),
-            'COMMENT_AUTHOR': self.checkbox_comment_author.isChecked(),
-            'COMMENT_TEXT': self.checkbox_comment_text.isChecked(),
-            'COMMENT_META': self.checkbox_comment_meta.isChecked(),
-            'REPLY_AUTHOR': self.checkbox_reply_author.isChecked(),
-            'REPLY_TEXT': self.checkbox_reply_text.isChecked(),
-            'REPLY_META': self.checkbox_reply_meta.isChecked(),
-            'COMMENT_SUBMISSION': False, # コメント投稿セクションは常にOFF
-        }
-
-        processed_html = html_string
-        for key, is_checked in elements_to_toggle.items():
-            # 正しいマーカー文字列を使用
-            start_marker = f"%"  # 修正箇所
-            end_marker = f"%"    # 修正箇所
-
-            # 正規表現でマーカー間のコンテンツを検索
-            pattern = re.compile(f"{re.escape(start_marker)}(.*?){re.escape(end_marker)}", re.DOTALL)
-
-            if not is_checked:
-                processed_html = pattern.sub("", processed_html)
-            else:
-                processed_html = processed_html.replace(start_marker, "").replace(end_marker, "")
-        return processed_html
+        """Delegate the existing marker processing to the GUI-independent module."""
+        return apply_display_options(html_string, self.get_settings())
 
     def _do_update_preview(self):
-        """実際のプレビュー更新処理（UI更新のみ）"""
+        """Build preview HTML and update the WebView."""
         html_content = self.html_editor.toPlainText()
         css_content = self.css_editor.toPlainText()
-
-        # プレビュー用にJinja2テンプレートをダミーデータでレンダリング
-        env = Environment(loader=FileSystemLoader(os.path.dirname(os.path.abspath(__file__)))) # 現在のディレクトリをベースに
-        template = env.from_string(html_content) # エディタのテキストを直接テンプレートとして扱う
-
-        # static_url関数をJinja2環境に追加
-        def static_url(path: str) -> str:
-            # プレビューではCSSを直接埋め込むため、この関数はダミーで良い
-            return f"static/{path}"
-        env.globals['static_url'] = static_url
-
-        dummy_data = self._get_dummy_data()
-        rendered_html_for_preview = template.render(
-            video=dummy_data['video'],
-            comments=dummy_data['comments']
+        preview_context = self._get_dummy_data()
+        final_html = build_preview_html(
+            html_content,
+            css_content,
+            preview_context,
+            self.get_settings(),
         )
-
-        # レンダリングされたHTMLにトグルマーカーの処理を適用
-        final_html_for_preview = self._apply_toggle_markers(rendered_html_for_preview)
-
-        # CSSを直接HTMLに埋め込む
-        final_html_for_preview = final_html_for_preview.replace(
-            '<link rel="stylesheet" href="{{ static_url(\'css/style.css\') }}">',
-            '<style>' + css_content + '</style>'
-        )
-
-        # JavaScriptを直接HTMLに埋め込む（今回は返信ボタンがないので、空または最小限に）
-        # <script>タグ自体は残し、中身を空にします
-        final_html_for_preview = final_html_for_preview.replace(
-            '<script src="{{ static_url(\'js/script.js\') }}"></script>',
-            "<script></script>" # JavaScript不要なので空のスクリプトタグに置換
-        )
-
-        # フッター部分を削除（コピーライトが不要なため）
-        footer_start = "<footer>"
-        footer_end = "</footer>"
-        if footer_start in final_html_for_preview and footer_end in final_html_for_preview:
-            start_idx = final_html_for_preview.find(footer_start)
-            end_idx = final_html_for_preview.find(footer_end, start_idx) + len(footer_end)
-            final_html_for_preview = final_html_for_preview[:start_idx] + final_html_for_preview[end_idx:]
-
-        self.web_view.setHtml(final_html_for_preview)
+        self.web_view.setHtml(final_html)
 
     def load_initial_content(self):
         """
