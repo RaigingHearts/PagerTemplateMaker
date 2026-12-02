@@ -20,6 +20,7 @@ class DeveloperPreviewService:
             dev_root,
             json_loader=self._file_io.read_json,
             include_data=True,
+            file_io=self._file_io,
         )
         contexts = {}
         context_errors = []
