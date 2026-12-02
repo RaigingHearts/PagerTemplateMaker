@@ -106,7 +106,7 @@ class DeveloperPreviewServiceTests(unittest.TestCase):
         self.assertNotIn("channelThumbnailUrl", malformed_video["snippet"])
         self.assertEqual(
             valid_video["snippet"]["channelThumbnailUrl"],
-            "default/channel_icon.png",
+            "default/channel_icon_800x800.png",
         )
 
     def test_missing_root_returns_detector_error_without_contexts(self):
