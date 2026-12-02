@@ -13,6 +13,7 @@ from PyQt5.QtWidgets import (QApplication, QCheckBox, QFileDialog, QGroupBox,
                              QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
 from preview_data import build_preview_context
+from json_reader import read_json_file
 
 
 class TemplateDesignerApp(QMainWindow):
@@ -157,8 +158,7 @@ class TemplateDesignerApp(QMainWindow):
         指定されたJSONファイルからデータを読み込みます。
         """
         try:
-            with open(filepath, 'r', encoding='utf-8') as f:
-                return json.load(f)
+            return read_json_file(filepath)
         except FileNotFoundError:
             # print(f"エラー: ファイルが見つかりません - {filepath}") # 警告を減らすためコメントアウト
             return None

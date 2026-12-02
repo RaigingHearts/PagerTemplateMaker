@@ -5,6 +5,8 @@ This module deliberately has no GUI or application-framework dependencies.
 import json
 from pathlib import Path
 
+from json_reader import read_json_file
+
 
 VIDEO_FILE = "dummy-video-info.json"
 CHANNEL_FILE = "dummy-channel-info.json"
@@ -30,11 +32,6 @@ def _required_text(mapping, key, label, allow_empty=False):
         _require(bool(value.strip()),
                  "{} must be a non-empty string".format(label))
     return value
-
-
-def _read_json(path):
-    with path.open("r", encoding="utf-8") as stream:
-        return json.load(stream)
 
 
 def _validate_video(data):
@@ -156,7 +153,7 @@ def detect_dev_cases(dev_root, json_loader=None, include_data=False):
     replaceable in tests and future integrations.
     """
     root = Path(dev_root)
-    loader = json_loader or _read_json
+    loader = json_loader or read_json_file
     result = {"valid_cases": [], "invalid_cases": [], "errors": []}
     if include_data:
         result["case_data"] = {}
