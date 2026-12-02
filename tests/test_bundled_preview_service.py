@@ -21,11 +21,22 @@ class RecordingFileIOBackend(StandardFileIOBackend):
         return super().read_json(path)
 
 
+class RecordingLogger:
+    def __init__(self):
+        self.errors = []
+
+    def error(self, message):
+        self.errors.append(message)
+
+
 class BundledPreviewServiceTests(unittest.TestCase):
     def setUp(self):
         self.backend = RecordingFileIOBackend()
         self.file_io = FileIOAdapter(self.backend)
-        self.service = BundledPreviewService(self.file_io, str(DEFAULT))
+        self.logger = RecordingLogger()
+        self.service = BundledPreviewService(
+            self.file_io, str(DEFAULT), logger=self.logger
+        )
 
     def test_reads_only_bundled_dummy_files_through_injected_io(self):
         context = self.service.load_default_context()
@@ -43,6 +54,19 @@ class BundledPreviewServiceTests(unittest.TestCase):
         context = self.service.load_default_context()
         self.assertIsInstance(context["comments"], list)
         self.assertIn("channelThumbnailUrl", context["video"]["snippet"])
+
+    def test_invalid_json_is_reported_through_injected_logger(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            invalid_json = Path(temp_dir) / "invalid.json"
+            invalid_json.write_text("{", encoding="utf-8")
+
+            result = self.service._load_json_data(str(invalid_json))
+
+        self.assertIsNone(result)
+        self.assertEqual(
+            self.logger.errors,
+            ["エラー: JSON形式が不正です - {}".format(invalid_json)],
+        )
 
     def test_missing_bundled_files_preserve_invalid_context_error(self):
         with tempfile.TemporaryDirectory() as missing_dir:
