@@ -1,24 +1,34 @@
 # pager-template-maker/main.py # コピーペースト作業での識別用、除去しないように。
 import json  # 設定保存・読み込み用
 import os
-import re  # 正規表現用
 import sys
-
-from jinja2 import (Environment, FileSystemLoader,  # Templateをインポート
-                    Template)
 from PyQt5.QtCore import Qt, QTimer, QUrl
 from PyQt5.QtWebEngineWidgets import QWebEngineView
 from PyQt5.QtWidgets import (QApplication, QCheckBox, QFileDialog, QGroupBox,
                              QHBoxLayout, QMainWindow, QPushButton,
                              QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
-from preview_data import build_preview_context
-from json_reader import read_json_file
+from bundled_preview_service import BundledPreviewService
+from template_processor import apply_display_options, build_preview_html
+from app_adapters import FileIOAdapter, ConfigStoreAdapter
+from legacy_backends import StandardFileIOBackend, LegacyConfigStoreBackend
+from app_logging import LoggerAdapter, StandardLoggerBackend
 
 
 class TemplateDesignerApp(QMainWindow):
-    def __init__(self):
+    def __init__(self, file_io=None, config_store=None, logger=None):
         super().__init__()
+        # Dependencies are injectable for tests and future foundation binding.
+        self.file_io = file_io or FileIOAdapter(StandardFileIOBackend())
+        default_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'default')
+        self.logger = logger or LoggerAdapter(StandardLoggerBackend())
+        self.preview_service = BundledPreviewService(
+            self.file_io, default_dir, logger=self.logger
+        )
+        config_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
+        self.config_store = config_store or ConfigStoreAdapter(
+            LegacyConfigStoreBackend(self.file_io, config_filepath)
+        )
         self.setWindowTitle("コメントテンプレートデザイナ")
         self.setGeometry(100, 100, 1200, 800) # ウィンドウサイズを設定
 
@@ -153,125 +163,26 @@ class TemplateDesignerApp(QMainWindow):
         self.preview_timer.stop()
         self.preview_timer.start()
 
-    def load_json_data(self, filepath):
-        """
-        指定されたJSONファイルからデータを読み込みます。
-        """
-        try:
-            return read_json_file(filepath)
-        except FileNotFoundError:
-            # print(f"エラー: ファイルが見つかりません - {filepath}") # 警告を減らすためコメントアウト
-            return None
-        except json.JSONDecodeError:
-            print(f"エラー: JSON形式が不正です - {filepath}")
-            return None
-
     def _get_dummy_data(self):
-        """Load only bundled default RAW files and build the preview context."""
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        dummy_dir = os.path.join(base_dir, 'default')
-
-        video_path = os.path.join(dummy_dir, 'dummy-video-info.json')
-        comments_path = os.path.join(dummy_dir, 'dummy-comments.json')
-        channel_path = os.path.join(dummy_dir, 'dummy-channel-info.json')
-
-        # Normal preview remains pinned to the bundled sample files.
-        video_data = self.load_json_data(video_path)
-        comments_raw_data = self.load_json_data(comments_path)
-        channel_data = self.load_json_data(channel_path)
-
-        return build_preview_context(
-            video_data,
-            comments_raw_data,
-            channel_data,
-            source_paths={
-                'video': video_path,
-                'comments': comments_path,
-                'channel': channel_path,
-            },
-        )
+        """Delegate standard preview data loading to the GUI-independent service."""
+        return self.preview_service.load_default_context()
 
     def _apply_toggle_markers(self, html_string):
-        """
-        HTML文字列内のSTART/ENDマーカーをチェックボックスの状態に基づいて処理します。
-        チェックOFFの場合はブロックを削除、ONの場合はマーカーのみ削除。
-        """
-        elements_to_toggle = {
-            'CHANNEL_ICON': self.checkbox_channel_icon.isChecked(), # 新しいチェックボックスの状態
-            'VIDEO_TITLE': self.checkbox_video_title.isChecked(),
-            'VIDEO_DESCRIPTION': self.checkbox_video_description.isChecked(),
-            'VIDEO_THUMBNAIL': self.checkbox_video_thumbnail.isChecked(),
-            'VIDEO_META': self.checkbox_video_meta.isChecked(),
-            'COMMENT_AUTHOR': self.checkbox_comment_author.isChecked(),
-            'COMMENT_TEXT': self.checkbox_comment_text.isChecked(),
-            'COMMENT_META': self.checkbox_comment_meta.isChecked(),
-            'REPLY_AUTHOR': self.checkbox_reply_author.isChecked(),
-            'REPLY_TEXT': self.checkbox_reply_text.isChecked(),
-            'REPLY_META': self.checkbox_reply_meta.isChecked(),
-            'COMMENT_SUBMISSION': False, # コメント投稿セクションは常にOFF
-        }
-
-        processed_html = html_string
-        for key, is_checked in elements_to_toggle.items():
-            # 正しいマーカー文字列を使用
-            start_marker = f"%"  # 修正箇所
-            end_marker = f"%"    # 修正箇所
-
-            # 正規表現でマーカー間のコンテンツを検索
-            pattern = re.compile(f"{re.escape(start_marker)}(.*?){re.escape(end_marker)}", re.DOTALL)
-
-            if not is_checked:
-                processed_html = pattern.sub("", processed_html)
-            else:
-                processed_html = processed_html.replace(start_marker, "").replace(end_marker, "")
-        return processed_html
+        """Delegate the existing marker processing to the GUI-independent module."""
+        return apply_display_options(html_string, self.get_settings())
 
     def _do_update_preview(self):
-        """実際のプレビュー更新処理（UI更新のみ）"""
+        """Build preview HTML and update the WebView."""
         html_content = self.html_editor.toPlainText()
         css_content = self.css_editor.toPlainText()
-
-        # プレビュー用にJinja2テンプレートをダミーデータでレンダリング
-        env = Environment(loader=FileSystemLoader(os.path.dirname(os.path.abspath(__file__)))) # 現在のディレクトリをベースに
-        template = env.from_string(html_content) # エディタのテキストを直接テンプレートとして扱う
-
-        # static_url関数をJinja2環境に追加
-        def static_url(path: str) -> str:
-            # プレビューではCSSを直接埋め込むため、この関数はダミーで良い
-            return f"static/{path}"
-        env.globals['static_url'] = static_url
-
-        dummy_data = self._get_dummy_data()
-        rendered_html_for_preview = template.render(
-            video=dummy_data['video'],
-            comments=dummy_data['comments']
+        preview_context = self._get_dummy_data()
+        final_html = build_preview_html(
+            html_content,
+            css_content,
+            preview_context,
+            self.get_settings(),
         )
-
-        # レンダリングされたHTMLにトグルマーカーの処理を適用
-        final_html_for_preview = self._apply_toggle_markers(rendered_html_for_preview)
-
-        # CSSを直接HTMLに埋め込む
-        final_html_for_preview = final_html_for_preview.replace(
-            '<link rel="stylesheet" href="{{ static_url(\'css/style.css\') }}">',
-            '<style>' + css_content + '</style>'
-        )
-
-        # JavaScriptを直接HTMLに埋め込む（今回は返信ボタンがないので、空または最小限に）
-        # <script>タグ自体は残し、中身を空にします
-        final_html_for_preview = final_html_for_preview.replace(
-            '<script src="{{ static_url(\'js/script.js\') }}"></script>',
-            "<script></script>" # JavaScript不要なので空のスクリプトタグに置換
-        )
-
-        # フッター部分を削除（コピーライトが不要なため）
-        footer_start = "<footer>"
-        footer_end = "</footer>"
-        if footer_start in final_html_for_preview and footer_end in final_html_for_preview:
-            start_idx = final_html_for_preview.find(footer_start)
-            end_idx = final_html_for_preview.find(footer_end, start_idx) + len(footer_end)
-            final_html_for_preview = final_html_for_preview[:start_idx] + final_html_for_preview[end_idx:]
-
-        self.web_view.setHtml(final_html_for_preview)
+        self.web_view.setHtml(final_html)
 
     def load_initial_content(self):
         """
@@ -283,18 +194,16 @@ class TemplateDesignerApp(QMainWindow):
         default_css_path = os.path.join(base_dir, 'default', 'style.css')
 
         # HTMLテンプレートの初期読み込み
-        if os.path.exists(default_html_path):
-            with open(default_html_path, 'r', encoding='utf-8') as f:
-                self.html_editor.setPlainText(f.read())
+        if self.file_io.exists(default_html_path):
+            self.html_editor.setPlainText(self.file_io.read_text(default_html_path))
         else:
-            print(f"警告: デフォルトHTMLテンプレートが見つかりません: {default_html_path}")
+            self.logger.warning(f"警告: デフォルトHTMLテンプレートが見つかりません: {default_html_path}")
 
         # CSSファイルの初期読み込み
-        if os.path.exists(default_css_path):
-            with open(default_css_path, 'r', encoding='utf-8') as f:
-                self.css_editor.setPlainText(f.read())
+        if self.file_io.exists(default_css_path):
+            self.css_editor.setPlainText(self.file_io.read_text(default_css_path))
         else:
-            print(f"警告: デフォルトCSSファイルが見つかりません: {default_css_path}")
+            self.logger.warning(f"警告: デフォルトCSSファイルが見つかりません: {default_css_path}")
 
         self._do_update_preview() # 初期読み込み後にプレビューを更新
 
@@ -333,30 +242,25 @@ class TemplateDesignerApp(QMainWindow):
     def load_settings(self):
         """設定ファイルからチェックボックスの状態を読み込む"""
         config_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
-        if os.path.exists(config_filepath):
-            try:
-                with open(config_filepath, 'r', encoding='utf-8') as f:
-                    settings = json.load(f)
-                    self.set_settings(settings)
-                    print(f"設定を {config_filepath} から読み込みました。")
-            except json.JSONDecodeError:
-                print(f"エラー: 設定ファイル {config_filepath} のJSON形式が不正です。")
-            except Exception as e:
-                print(f"設定ファイルの読み込み中にエラーが発生しました: {e}")
-        else:
-            # ファイルが存在しない場合は、全てのチェックボックスをデフォルトでオンにする
-            self.set_settings(self.get_settings()) # get_settingsは全てTrueを返すので、これで初期化される
+        try:
+            settings = self.config_store.load_settings(self.get_settings())
+            self.set_settings(settings)
+            if self.file_io.exists(config_filepath):
+                self.logger.info(f"設定を {config_filepath} から読み込みました。")
+        except json.JSONDecodeError:
+            self.logger.error(f"エラー: 設定ファイル {config_filepath} のJSON形式が不正です。")
+        except Exception as e:
+            self.logger.error(f"設定ファイルの読み込み中にエラーが発生しました: {e}")
 
     def save_settings(self):
         """現在のチェックボックスの状態を設定ファイルに保存する"""
         config_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
         settings = self.get_settings()
         try:
-            with open(config_filepath, 'w', encoding='utf-8') as f:
-                json.dump(settings, f, indent=4, ensure_ascii=False) # ensure_ascii=False で日本語もそのまま保存
-            print(f"設定を {config_filepath} に保存しました。")
+            self.config_store.save_settings(settings)
+            self.logger.info(f"設定を {config_filepath} に保存しました。")
         except Exception as e:
-            print(f"設定ファイルの保存中にエラーが発生しました: {e}")
+            self.logger.error(f"設定ファイルの保存中にエラーが発生しました: {e}")
 
     def load_html(self):
         """HTMLファイルを読み込みエディタに表示"""
@@ -364,8 +268,7 @@ class TemplateDesignerApp(QMainWindow):
         initial_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'default')
         filepath, _ = QFileDialog.getOpenFileName(self, "HTMLファイルを読み込む", initial_dir, "HTML Files (*.html);;All Files (*)")
         if filepath:
-            with open(filepath, 'r', encoding='utf-8') as f:
-                self.html_editor.setPlainText(f.read())
+            self.html_editor.setPlainText(self.file_io.read_text(filepath))
             self._do_update_preview()
 
     def save_html(self):
@@ -377,17 +280,15 @@ class TemplateDesignerApp(QMainWindow):
 
         # pager-template-maker直下のexample.htmlに保存
         output_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'example.html')
-        with open(output_filepath, 'w', encoding='utf-8') as f:
-            f.write(processed_html_for_save)
-        print(f"HTMLファイルを {output_filepath} に保存しました。")
+        self.file_io.write_text(output_filepath, processed_html_for_save)
+        self.logger.info(f"HTMLファイルを {output_filepath} に保存しました。")
 
         # youtube-comments-pager/templates/example.html にもコピー
         target_pager_template_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'youtube-comments-pager', 'templates')
-        os.makedirs(target_pager_template_dir, exist_ok=True)
+        self.file_io.ensure_directory(target_pager_template_dir)
         target_pager_filepath = os.path.join(target_pager_template_dir, 'example.html')
-        with open(target_pager_filepath, 'w', encoding='utf-8') as f:
-            f.write(processed_html_for_save)
-        print(f"コピーを {target_pager_filepath} に保存しました。")
+        self.file_io.write_text(target_pager_filepath, processed_html_for_save)
+        self.logger.info(f"コピーを {target_pager_filepath} に保存しました。")
         self.save_settings()
 
     def load_css(self):
@@ -395,25 +296,22 @@ class TemplateDesignerApp(QMainWindow):
         initial_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'default')
         filepath, _ = QFileDialog.getOpenFileName(self, "CSSファイルを読み込む", initial_dir, "CSS Files (*.css);;All Files (*)")
         if filepath:
-            with open(filepath, 'r', encoding='utf-8') as f:
-                self.css_editor.setPlainText(f.read())
+            self.css_editor.setPlainText(self.file_io.read_text(filepath))
             self._do_update_preview()
 
     def save_css(self):
         """CSSエディタの内容をファイルに保存 (example.cssとして保存)"""
         # pager-template-maker直下のexample.cssに保存
         output_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'example.css')
-        with open(output_filepath, 'w', encoding='utf-8') as f:
-            self.css_editor.toPlainText()
-        print(f"CSSファイルを {output_filepath} に保存しました。")
+        self.file_io.write_text(output_filepath, '')
+        self.logger.info(f"CSSファイルを {output_filepath} に保存しました。")
         # youtube-comments-pager/static/css/style.css にもコピー (これはあくまで例で、通常はexample.cssをコピー先の名前にする)
         # 今回は、youtube-comments-pagerのstyle.cssを上書きする形にします。
         target_pager_css_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'youtube-comments-pager', 'static', 'css')
-        os.makedirs(target_pager_css_dir, exist_ok=True)
+        self.file_io.ensure_directory(target_pager_css_dir)
         target_pager_filepath = os.path.join(target_pager_css_dir, 'style.css') # style.cssを上書き
-        with open(target_pager_filepath, 'w', encoding='utf-8') as f:
-            f.write(self.css_editor.toPlainText())
-        print(f"コピーを {target_pager_filepath} に保存しました。")
+        self.file_io.write_text(target_pager_filepath, self.css_editor.toPlainText())
+        self.logger.info(f"コピーを {target_pager_filepath} に保存しました。")
         self.save_settings() # CSS保存時に設定も保存
 
 

@@ -41,29 +41,47 @@ class PreviewSampleTests(unittest.TestCase):
                     self.assertEqual(reply["snippet"]["parentId"], parent_id)
 
     def test_normal_preview_loads_only_bundled_dummy_files(self):
-        source = (MAKER / "main.py").read_text(encoding="utf-8")
-        module = ast.parse(source)
-        maker_class = next(node for node in module.body
-                           if isinstance(node, ast.ClassDef) and node.name == "TemplateDesignerApp")
-        method = next(node for node in maker_class.body
-                      if isinstance(node, ast.FunctionDef) and node.name == "_get_dummy_data")
-        method_source = ast.get_source_segment(source, method)
-        self.assertIn("dummy_dir", method_source)
-        self.assertIn("dummy-video-info.json", method_source)
-        self.assertIn("dummy-comments.json", method_source)
-        self.assertIn("dummy-channel-info.json", method_source)
-        # Check filename literals, not identifiers such as comments_raw_data.
-        raw_filename_pattern = re.compile(
-            r"""(?:video_info_raw_|comments_raw_|channel_info_raw_)[^'"\s]*\.json"""
+        service_source = (MAKER / "bundled_preview_service.py").read_text(encoding="utf-8")
+        service_module = ast.parse(service_source)
+        assignment = next(node for node in service_module.body
+                         if isinstance(node, ast.Assign)
+                         and any(isinstance(target, ast.Name)
+                                 and target.id == "DEFAULT_RAW_FILES"
+                                 for target in node.targets))
+        raw_files = ast.literal_eval(assignment.value)
+        self.assertEqual(
+            raw_files,
+            {
+                "video": "dummy-video-info.json",
+                "comments": "dummy-comments.json",
+                "channel": "dummy-channel-info.json",
+            },
         )
-        string_literals = [
-            node.value for node in ast.walk(method)
-            if isinstance(node, ast.Constant) and isinstance(node.value, str)
-        ]
-        self.assertFalse(
-            any(raw_filename_pattern.search(value) for value in string_literals),
-            "Normal preview must not reference developer RAW filenames.",
-        )
+
+        service_class = next(node for node in service_module.body
+                            if isinstance(node, ast.ClassDef)
+                            and node.name == "BundledPreviewService")
+        method = next(node for node in service_class.body
+                      if isinstance(node, ast.FunctionDef)
+                      and node.name == "load_default_context")
+        method_source = ast.get_source_segment(service_source, method)
+        self.assertIn("build_preview_context", service_source)
+        self.assertIn("DEFAULT_RAW_FILES", method_source)
+
+        main_source = (MAKER / "main.py").read_text(encoding="utf-8")
+        main_module = ast.parse(main_source)
+        maker_class = next(node for node in main_module.body
+                           if isinstance(node, ast.ClassDef)
+                           and node.name == "TemplateDesignerApp")
+        main_method = next(node for node in maker_class.body
+                           if isinstance(node, ast.FunctionDef)
+                           and node.name == "_get_dummy_data")
+        main_method_source = ast.get_source_segment(main_source, main_method)
+        self.assertIn("self.preview_service.load_default_context()", main_method_source)
+        self.assertNotIn("dummy-video-info.json", main_method_source)
+        self.assertNotIn("dummy-comments.json", main_method_source)
+        self.assertNotIn("dummy-channel-info.json", main_method_source)
+
 
 
 if __name__ == "__main__":

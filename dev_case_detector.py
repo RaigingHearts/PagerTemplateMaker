@@ -5,7 +5,9 @@ This module deliberately has no GUI or application-framework dependencies.
 import json
 from pathlib import Path
 
+from app_adapters import FileIOAdapter
 from json_reader import read_json_file
+from legacy_backends import StandardFileIOBackend
 
 
 VIDEO_FILE = "dummy-video-info.json"
@@ -124,10 +126,10 @@ def _validate_comments(data, expected_video_id, expected_channel_id):
                         expected_video_id, expected_channel_id, parent_id)
 
 
-def _validate_case(case_dir, json_loader):
+def _validate_case(case_dir, json_loader, file_io):
     paths = {name: case_dir / name for name in REQUIRED_FILES}
     for name, path in paths.items():
-        if not path.is_file():
+        if not file_io.is_file(path):
             raise _CaseValidationError("required file is missing: {}".format(name))
 
     try:
@@ -144,26 +146,30 @@ def _validate_case(case_dir, json_loader):
             "comments": comments_data}
 
 
-def detect_dev_cases(dev_root, json_loader=None, include_data=False):
+def detect_dev_cases(dev_root, json_loader=None, include_data=False, file_io=None):
     """Return valid and invalid direct-child cases under dev_root.
 
     The result has valid_cases (Path objects), invalid_cases (diagnostic
-    dictionaries), and errors (root-level diagnostics). The optional loader
-    receives a Path and returns decoded JSON data, which keeps file access
-    replaceable in tests and future integrations.
+    dictionaries), and errors (root-level diagnostics). Generic filesystem
+    operations and JSON reads use the injected FileIO adapter. The optional
+    json_loader remains for compatibility with existing callers and tests.
     """
     root = Path(dev_root)
+    io = file_io or FileIOAdapter(StandardFileIOBackend())
     loader = json_loader or read_json_file
     result = {"valid_cases": [], "invalid_cases": [], "errors": []}
     if include_data:
         result["case_data"] = {}
-    if not root.is_dir():
+    if not io.is_dir(root):
         result["errors"].append("dev root does not exist or is not a directory: {}".format(root))
         return result
 
     try:
-        case_dirs = sorted((entry for entry in root.iterdir() if entry.is_dir()),
-                           key=lambda entry: entry.name.lower())
+        case_dirs = sorted(
+            (root / name for name in io.list_directory(root)
+             if io.is_dir(root / name)),
+            key=lambda entry: entry.name.lower(),
+        )
     except OSError as error:
         result["errors"].append("dev root could not be listed: {}".format(error))
         return result
@@ -172,7 +178,7 @@ def detect_dev_cases(dev_root, json_loader=None, include_data=False):
         if case_dir.name in EXCLUDED_CASE_NAMES:
             continue
         try:
-            case_data = _validate_case(case_dir, loader)
+            case_data = _validate_case(case_dir, loader, io)
         except _CaseValidationError as error:
             result["invalid_cases"].append({
                 "name": case_dir.name,
