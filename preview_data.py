@@ -80,10 +80,16 @@ def build_preview_context(video_data, comments_raw_data, channel_data,
             raise ValueError("Preview comment channelId does not match channel data")
 
     processed_comments = process_youtube_comments(comments_raw_data)
-    thumbnails = channel_snippet.get("thumbnails", {})
-    high_thumbnail = thumbnails.get("high", {}) if isinstance(thumbnails, dict) else {}
-    if high_thumbnail.get("url"):
-        video_snippet["channelThumbnailUrl"] = high_thumbnail["url"]
+    thumbnails = channel_snippet.get("thumbnails")
+    high_thumbnail = (
+        thumbnails.get("high") if isinstance(thumbnails, dict) else None
+    )
+    thumbnail_url = (
+        high_thumbnail.get("url")
+        if isinstance(high_thumbnail, dict) else None
+    )
+    if isinstance(thumbnail_url, str) and thumbnail_url:
+        video_snippet["channelThumbnailUrl"] = thumbnail_url
     if "channelTitle" not in video_snippet:
         video_snippet["channelTitle"] = channel_snippet.get("title", "不明なチャンネル")
     if "description" in video_snippet:
