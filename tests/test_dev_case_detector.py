@@ -177,6 +177,19 @@ class DevCaseDetectorTests(unittest.TestCase):
         self.assertEqual(result["valid_cases"], [])
         self.assertEqual(result["invalid_cases"], [])
 
+    def test_include_data_returns_validated_payload_and_is_opt_in(self):
+        default_result = detect_dev_cases(DEV)
+        self.assertNotIn("case_data", default_result)
+
+        result = detect_dev_cases(DEV, include_data=True)
+        self.assertEqual(
+            set(result["case_data"]),
+            {"empty-comments", "long-comment", "multiple-replies", "special-characters"},
+        )
+        payload = result["case_data"]["empty-comments"]
+        self.assertEqual(set(payload), {"video", "channel", "comments"})
+        self.assertEqual(payload["comments"][0]["items"], [])
+
     def _copy_case(self, name, destination):
         target = destination / name
         shutil.copytree(DEV / name, target)
