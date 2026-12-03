@@ -33,8 +33,8 @@
                         <!-- VIDEO_META_END -->
                     </tr></tbody></table>
                 </div>
-                {% if video.snippet.thumbnails.high.url %}
                 <!-- VIDEO_THUMBNAIL_START -->
+                {% if video.snippet.thumbnails.high.url %}
                 <div class="video-thumbnail-container">
                     <img src="{{ video.snippet.thumbnails.high.url }}"
                     alt="動画サムネイル" class="video-thumbnail"
@@ -42,8 +42,8 @@
                 </div>
                 {% endif %}
                 <!-- VIDEO_THUMBNAIL_END -->
-                {% if video.snippet.description %}
                 <!-- VIDEO_DESCRIPTION_START -->
+                {% if video.snippet.description %}
                 <div class="video-description">
                     <h3>動画説明</h3>
                     <p>{{ video.snippet.description }}</p>
