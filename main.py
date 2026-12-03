@@ -403,7 +403,6 @@ class TemplateDesignerApp(QMainWindow):
         if not accepted:
             return
         try:
-            from template_bundle import build_bundle_name
             bundle_name = build_bundle_name(base_name)
         except ValueError as error:
             QMessageBox.warning(self, "名前が不正です", str(error))
