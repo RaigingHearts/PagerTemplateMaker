@@ -50,17 +50,17 @@ class TemplateDesignerApp(QMainWindow):
         self.load_html_button.clicked.connect(self.load_html)
         self.button_layout.addWidget(self.load_html_button)
 
-        self.save_html_button = QPushButton("HTML保存")
-        self.save_html_button.clicked.connect(self.save_html)
-        self.button_layout.addWidget(self.save_html_button)
-
         self.load_css_button = QPushButton("CSS読込")
         self.load_css_button.clicked.connect(self.load_css)
         self.button_layout.addWidget(self.load_css_button)
 
-        self.save_css_button = QPushButton("CSS保存")
-        self.save_css_button.clicked.connect(self.save_css)
-        self.button_layout.addWidget(self.save_css_button)
+        self.load_bundle_button = QPushButton("セット読込")
+        self.load_bundle_button.clicked.connect(self.load_template_bundle_dialog)
+        self.button_layout.addWidget(self.load_bundle_button)
+
+        self.save_bundle_button = QPushButton("セット保存")
+        self.save_bundle_button.clicked.connect(self.save_template_bundle_dialog)
+        self.button_layout.addWidget(self.save_bundle_button)
 
         self.editor_layout.addLayout(self.button_layout)
 
@@ -296,7 +296,7 @@ class TemplateDesignerApp(QMainWindow):
         else:
             print(f"警告: デフォルトCSSファイルが見つかりません: {default_css_path}")
 
-        self._do_update_preview() # 初期読み込み後にプレビューを更新
+        self.current_static_source = None\n        self._do_update_preview() # 初期読み込み後にプレビューを更新
 
     def get_settings(self):
         """現在のチェックボックスの状態を辞書として取得"""
@@ -360,61 +360,77 @@ class TemplateDesignerApp(QMainWindow):
 
     def load_html(self):
         """HTMLファイルを読み込みエディタに表示"""
-        # defaultフォルダからの読み込みも考慮
         initial_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'default')
         filepath, _ = QFileDialog.getOpenFileName(self, "HTMLファイルを読み込む", initial_dir, "HTML Files (*.html);;All Files (*)")
         if filepath:
-            with open(filepath, 'r', encoding='utf-8') as f:
-                self.html_editor.setPlainText(f.read())
+            with open(filepath, 'r', encoding='utf-8') as stream:
+                self.html_editor.setPlainText(stream.read())
+            self.current_static_source = None
             self._do_update_preview()
-
-    def save_html(self):
-        """HTMLエディタの内容をファイルに保存 (example.htmlとして保存)"""
-        # エディタの元のHTMLコンテンツを取得
-        original_html_content = self.html_editor.toPlainText()
-        # マーカーのトグル処理のみを適用
-        processed_html_for_save = self._apply_toggle_markers(original_html_content)
-
-        # pager-template-maker直下のexample.htmlに保存
-        output_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'example.html')
-        with open(output_filepath, 'w', encoding='utf-8') as f:
-            f.write(processed_html_for_save)
-        print(f"HTMLファイルを {output_filepath} に保存しました。")
-
-        # youtube-comments-pager/templates/example.html にもコピー
-        target_pager_template_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'youtube-comments-pager', 'templates')
-        os.makedirs(target_pager_template_dir, exist_ok=True)
-        target_pager_filepath = os.path.join(target_pager_template_dir, 'example.html')
-        with open(target_pager_filepath, 'w', encoding='utf-8') as f:
-            f.write(processed_html_for_save)
-        print(f"コピーを {target_pager_filepath} に保存しました。")
-        self.save_settings()
 
     def load_css(self):
         """CSSファイルを読み込みエディタに表示"""
         initial_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'default')
         filepath, _ = QFileDialog.getOpenFileName(self, "CSSファイルを読み込む", initial_dir, "CSS Files (*.css);;All Files (*)")
         if filepath:
-            with open(filepath, 'r', encoding='utf-8') as f:
-                self.css_editor.setPlainText(f.read())
+            with open(filepath, 'r', encoding='utf-8') as stream:
+                self.css_editor.setPlainText(stream.read())
             self._do_update_preview()
 
-    def save_css(self):
-        """CSSエディタの内容をファイルに保存 (example.cssとして保存)"""
-        # pager-template-maker直下のexample.cssに保存
-        output_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'example.css')
-        with open(output_filepath, 'w', encoding='utf-8') as f:
-            self.css_editor.toPlainText()
-        print(f"CSSファイルを {output_filepath} に保存しました。")
-        # youtube-comments-pager/static/css/style.css にもコピー (これはあくまで例で、通常はexample.cssをコピー先の名前にする)
-        # 今回は、youtube-comments-pagerのstyle.cssを上書きする形にします。
-        target_pager_css_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'youtube-comments-pager', 'static', 'css')
-        os.makedirs(target_pager_css_dir, exist_ok=True)
-        target_pager_filepath = os.path.join(target_pager_css_dir, 'style.css') # style.cssを上書き
-        with open(target_pager_filepath, 'w', encoding='utf-8') as f:
-            f.write(self.css_editor.toPlainText())
-        print(f"コピーを {target_pager_filepath} に保存しました。")
-        self.save_settings() # CSS保存時に設定も保存
+    def load_template_bundle_dialog(self):
+        """既存テンプレートセットのHTML/CSSとstatic資産を読み込む。"""
+        initial_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'custom_template_output')
+        if not os.path.isdir(initial_dir):
+            initial_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'default')
+        bundle_path = QFileDialog.getExistingDirectory(self, "テンプレートセットを選択", initial_dir)
+        if not bundle_path:
+            return
+        try:
+            html_content, css_content, static_source = load_template_bundle(bundle_path)
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self, "読み込みエラー", str(error))
+            return
+        self.html_editor.setPlainText(html_content)
+        self.css_editor.setPlainText(css_content)
+        self.current_static_source = static_source
+        self._do_update_preview()
+
+    def save_template_bundle_dialog(self):
+        """現在の編集内容を独立したテンプレートセットとして保存する。"""
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        output_root = os.path.join(base_dir, 'custom_template_output')
+        base_name, accepted = QInputDialog.getText(self, "テンプレートセット保存", "テンプレート名:")
+        if not accepted:
+            return
+        try:
+            from template_bundle import build_bundle_name
+            bundle_name = build_bundle_name(base_name)
+        except ValueError as error:
+            QMessageBox.warning(self, "名前が不正です", str(error))
+            return
+        target = os.path.join(output_root, bundle_name)
+        overwrite = False
+        if os.path.exists(target):
+            answer = QMessageBox.question(
+                self, "上書き確認", "同名のテンプレートセットが存在します。置き換えますか？",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+            )
+            if answer != QMessageBox.Yes:
+                return
+            overwrite = True
+        try:
+            saved_path = save_template_bundle(
+                output_root, base_name,
+                self._apply_toggle_markers(self.html_editor.toPlainText()),
+                self.css_editor.toPlainText(),
+                static_source=self.current_static_source,
+                overwrite=overwrite,
+            )
+        except (OSError, ValueError) as error:
+            QMessageBox.critical(self, "保存エラー", str(error))
+            return
+        self.save_settings()
+        QMessageBox.information(self, "保存完了", "テンプレートセットを保存しました。\\n{}".format(saved_path))
 
 
 if __name__ == '__main__':
