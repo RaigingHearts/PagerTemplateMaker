@@ -1,6 +1,7 @@
 # pager-template-maker/main.py # コピーペースト作業での識別用、除去しないように。
 import json  # 設定保存・読み込み用
 import os
+import re
 import sys
 
 from template_bundle import build_bundle_name, load_template_bundle, save_template_bundle
