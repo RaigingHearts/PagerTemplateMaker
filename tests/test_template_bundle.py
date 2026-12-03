@@ -71,11 +71,14 @@ class TemplateBundlePersistenceTests(unittest.TestCase):
 
     def test_detects_windows_reparse_point_attribute(self):
         original_lstat = template_bundle.os.lstat
+        original_islink = template_bundle.os.path.islink
         try:
+            template_bundle.os.path.islink = lambda path: False
             template_bundle.os.lstat = lambda path: SimpleNamespace(st_file_attributes=template_bundle.FILE_ATTRIBUTE_REPARSE_POINT)
             self.assertTrue(template_bundle._is_link_or_reparse_point("mock-path"))
         finally:
             template_bundle.os.lstat = original_lstat
+            template_bundle.os.path.islink = original_islink
 
     def test_refuses_reparse_point_static_source(self):
         with tempfile.TemporaryDirectory() as root:
