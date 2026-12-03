@@ -433,7 +433,7 @@ class TemplateDesignerApp(QMainWindow):
             QMessageBox.critical(self, "保存エラー", str(error))
             return
         self.save_settings()
-        QMessageBox.information(self, "保存完了", "テンプレートセットを保存しました。\\n{}".format(saved_path))
+        QMessageBox.information(self, "保存完了", "テンプレートセットを保存しました。\n{}".format(saved_path))
 
 
 if __name__ == '__main__':
