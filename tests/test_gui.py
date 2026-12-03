@@ -124,4 +124,6 @@ def test_preview_inlines_rendered_css_and_uses_bundle_base_url(qtbot, monkeypatc
 
     assert '<style>main { color: orange; }</style>' in window.web_view.last_html
     assert 'href="static/css/style.css"' not in window.web_view.last_html
-    assert window.web_view.last_base_url.toLocalFile() == bundle + os.sep
+    actual_base = os.path.normcase(os.path.normpath(window.web_view.last_base_url.toLocalFile()))
+    expected_base = os.path.normcase(os.path.normpath(bundle + os.sep))
+    assert actual_base == expected_base
