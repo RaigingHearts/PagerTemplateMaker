@@ -1,0 +1,103 @@
+"""Qt widget-level regression tests for the template designer GUI."""
+
+import os
+
+import main
+from template_bundle import save_template_bundle
+
+
+class FakeWebView(main.QWidget):
+    """Avoid launching Chromium while still exercising the real Qt window."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.last_html = None
+
+    def setHtml(self, html):
+        self.last_html = html
+
+
+def make_window(qtbot, monkeypatch):
+    monkeypatch.setattr(main, "QWebEngineView", FakeWebView)
+    window = main.TemplateDesignerApp()
+    qtbot.addWidget(window)
+    window.preview_timer.stop()
+    return window
+
+
+def test_checkbox_selection_changes_processed_template(qtbot, monkeypatch):
+    window = make_window(qtbot, monkeypatch)
+    source = (
+        "<!-- VIDEO_TITLE_START --><h1>Title</h1><!-- VIDEO_TITLE_END -->"
+        "<!-- VIDEO_DESCRIPTION_START --><p>Description</p><!-- VIDEO_DESCRIPTION_END -->"
+    )
+
+    window.checkbox_video_title.setChecked(True)
+    window.checkbox_video_description.setChecked(False)
+
+    result = window._apply_toggle_markers(source)
+
+    assert "<h1>Title</h1>" in result
+    assert "Description" not in result
+    assert "_START" not in result
+    assert "_END" not in result
+
+
+def test_save_button_writes_selected_html_and_editor_css(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch)
+    monkeypatch.setattr(main, "__file__", str(tmp_path / "main.py"))
+    monkeypatch.setattr(
+        main.QInputDialog, "getText", lambda *args: ("GuiTest", True)
+    )
+    monkeypatch.setattr(main.QMessageBox, "information", lambda *args: None)
+    window.save_settings = lambda: None
+
+    window.html_editor.setPlainText(
+        "<!-- VIDEO_TITLE_START --><h1>Keep</h1><!-- VIDEO_TITLE_END -->"
+        "<!-- VIDEO_DESCRIPTION_START --><p>Remove</p><!-- VIDEO_DESCRIPTION_END -->"
+    )
+    window.css_editor.setPlainText("h1 { color: purple; }")
+    window.checkbox_video_title.setChecked(True)
+    window.checkbox_video_description.setChecked(False)
+
+    window.save_bundle_button.click()
+
+    bundle = (
+        tmp_path
+        / "custom_template_output"
+        / "GuiTest_commentspager_template"
+    )
+    saved_html = (bundle / "template.html").read_text(encoding="utf-8")
+    saved_css = (
+        bundle / "static" / "css" / "style.css"
+    ).read_text(encoding="utf-8")
+
+    assert "<h1>Keep</h1>" in saved_html
+    assert "Remove" not in saved_html
+    assert "_START" not in saved_html
+    assert saved_css == "h1 { color: purple; }"
+
+
+def test_load_button_restores_bundle_into_editors(qtbot, monkeypatch, tmp_path):
+    window = make_window(qtbot, monkeypatch)
+    bundle = save_template_bundle(
+        str(tmp_path),
+        "Reloaded",
+        "<main>Loaded HTML</main>",
+        "main { color: teal; }",
+    )
+    monkeypatch.setattr(
+        main.QFileDialog,
+        "getExistingDirectory",
+        lambda *args: bundle,
+    )
+
+    window.load_bundle_button.click()
+
+    assert window.html_editor.toPlainText() == "<main>Loaded HTML</main>"
+    assert window.css_editor.toPlainText() == "main { color: teal; }"
+    assert window.current_static_source == os.path.join(bundle, "static")
+    assert window.web_view.last_html is not None
+    assert "<main>Loaded HTML</main>" in window.web_view.last_html
