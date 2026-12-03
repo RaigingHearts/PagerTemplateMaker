@@ -239,7 +239,7 @@ class TemplateDesignerApp(QMainWindow):
         # Jinja2展開後のstatic_url参照を処理する。
         # 展開後は href="static/css/style.css" になるため、元のJinja式では検索しない。
         final_html_for_preview = re.sub(
-            r'<link\\b(?=[^>]*\\bhref=["\\']static/css/style\\.css["\\'])[^>]*>',
+            r"<link[^>]*static/css/style[.]css[^>]*>",
             lambda match: '<style>' + css_content + '</style>',
             final_html_for_preview,
             count=1,
@@ -247,7 +247,7 @@ class TemplateDesignerApp(QMainWindow):
 
         # 現在は外部JavaScriptを使用しないため、展開後のscript参照を空にする。
         final_html_for_preview = re.sub(
-            r'<script\\b(?=[^>]*\\bsrc=["\\']static/js/script\\.js["\\'])[^>]*>\\s*</script>',
+            r"<script[^>]*static/js/script[.]js[^>]*>.*?</script>",
             '<script></script>',
             final_html_for_preview,
             count=1,
