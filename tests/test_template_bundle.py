@@ -1,7 +1,9 @@
 import os
 import tempfile
 import unittest
+from types import SimpleNamespace
 
+import template_bundle
 from template_bundle import TEMPLATE_SUFFIX, build_bundle_name, load_template_bundle, save_template_bundle
 
 
@@ -9,6 +11,10 @@ class TemplateBundleNameTests(unittest.TestCase):
     def test_appends_suffix_once(self):
         self.assertEqual(build_bundle_name("MyDesign"), "MyDesign" + TEMPLATE_SUFFIX)
         self.assertEqual(build_bundle_name("MyDesign" + TEMPLATE_SUFFIX), "MyDesign" + TEMPLATE_SUFFIX)
+
+    def test_removes_repeated_suffixes_before_appending_once(self):
+        repeated = "MyDesign" + TEMPLATE_SUFFIX + TEMPLATE_SUFFIX
+        self.assertEqual(build_bundle_name(repeated), "MyDesign" + TEMPLATE_SUFFIX)
 
     def test_rejects_invalid_windows_path_characters(self):
         for name in ("bad/name", "bad\\name", "bad:name", "bad*name"):
@@ -62,6 +68,39 @@ class TemplateBundlePersistenceTests(unittest.TestCase):
                 self.assertEqual(stream.read(), "replacement")
             with open(os.path.join(saved, "static", "css", "style.css"), "r", encoding="utf-8") as stream:
                 self.assertEqual(stream.read(), "new")
+
+    def test_detects_windows_reparse_point_attribute(self):
+        original_lstat = template_bundle.os.lstat
+        try:
+            template_bundle.os.lstat = lambda path: SimpleNamespace(st_file_attributes=template_bundle.FILE_ATTRIBUTE_REPARSE_POINT)
+            self.assertTrue(template_bundle._is_link_or_reparse_point("mock-path"))
+        finally:
+            template_bundle.os.lstat = original_lstat
+
+    def test_refuses_reparse_point_static_source(self):
+        with tempfile.TemporaryDirectory() as root:
+            source_static = os.path.join(root, "static")
+            os.mkdir(source_static)
+            original_detector = template_bundle._is_link_or_reparse_point
+            try:
+                template_bundle._is_link_or_reparse_point = lambda path: path == source_static
+                with self.assertRaises(ValueError):
+                    save_template_bundle(root, "Design", "<p>html</p>", "", static_source=source_static)
+            finally:
+                template_bundle._is_link_or_reparse_point = original_detector
+
+    def test_refuses_reparse_point_inside_static_tree(self):
+        with tempfile.TemporaryDirectory() as root:
+            source_static = os.path.join(root, "static")
+            nested = os.path.join(source_static, "external")
+            os.makedirs(nested)
+            original_detector = template_bundle._is_link_or_reparse_point
+            try:
+                template_bundle._is_link_or_reparse_point = lambda path: path == nested
+                with self.assertRaises(ValueError):
+                    save_template_bundle(root, "Design", "<p>html</p>", "", static_source=source_static)
+            finally:
+                template_bundle._is_link_or_reparse_point = original_detector
 
 
 if __name__ == "__main__":

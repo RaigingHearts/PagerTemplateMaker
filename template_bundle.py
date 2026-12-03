@@ -10,13 +10,25 @@ RESERVED_WINDOWS_NAMES = {"CON", "PRN", "AUX", "NUL"} | {
     "{}{}".format(prefix, number)
     for prefix in ("COM", "LPT") for number in range(1, 10)
 }
+FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+
+
+def _is_link_or_reparse_point(path):
+    """Detect symbolic links and Windows junctions/other reparse points."""
+    if os.path.islink(path):
+        return True
+    try:
+        attributes = getattr(os.lstat(path), "st_file_attributes", 0)
+    except OSError:
+        return False
+    return bool(attributes & FILE_ATTRIBUTE_REPARSE_POINT)
 
 
 def build_bundle_name(base_name):
     if not isinstance(base_name, str):
         raise ValueError("テンプレート名は文字列で指定してください。")
     name = base_name.strip()
-    if name.endswith(TEMPLATE_SUFFIX):
+    while name.endswith(TEMPLATE_SUFFIX):
         name = name[:-len(TEMPLATE_SUFFIX)].rstrip()
     if not name or name in (".", ".."):
         raise ValueError("テンプレート名を入力してください。")
@@ -34,19 +46,20 @@ def build_bundle_name(base_name):
 def _copy_static_tree(source_static, destination_static):
     if not source_static or not os.path.isdir(source_static):
         return
-    if os.path.islink(source_static):
-        raise ValueError("staticフォルダにリンクは使用できません。")
+    if _is_link_or_reparse_point(source_static):
+        raise ValueError("staticフォルダにリンクや再解析ポイントは使用できません。")
     os.makedirs(destination_static)
-    for current, directories, filenames in os.walk(source_static, followlinks=False):
+    for current, directories, filenames in os.walk(source_static, topdown=True, followlinks=False):
         relative = os.path.relpath(current, source_static)
         target_dir = destination_static if relative == "." else os.path.join(destination_static, relative)
         for directory in directories:
-            if os.path.islink(os.path.join(current, directory)):
-                raise ValueError("static内にリンクがあります: {}".format(os.path.join(current, directory)))
+            source_path = os.path.join(current, directory)
+            if _is_link_or_reparse_point(source_path):
+                raise ValueError("static内にリンクや再解析ポイントがあります: {}".format(source_path))
         for filename in filenames:
             source_path = os.path.join(current, filename)
-            if os.path.islink(source_path):
-                raise ValueError("static内にリンクがあります: {}".format(source_path))
+            if _is_link_or_reparse_point(source_path):
+                raise ValueError("static内にリンクや再解析ポイントがあります: {}".format(source_path))
         os.makedirs(target_dir, exist_ok=True)
         for filename in filenames:
             shutil.copy2(os.path.join(current, filename), os.path.join(target_dir, filename))
@@ -61,7 +74,9 @@ def save_template_bundle(output_root, base_name, html_content, css_content,
         raise ValueError("CSS内容が文字列ではありません。")
     os.makedirs(output_root, exist_ok=True)
     target = os.path.join(output_root, bundle_name)
-    if os.path.islink(target) or (os.path.exists(target) and not os.path.isdir(target)):
+    if os.path.lexists(target) and (
+        _is_link_or_reparse_point(target) or not os.path.isdir(target)
+    ):
         raise ValueError("保存先にテンプレートセット以外のファイルがあります: {}".format(target))
     if os.path.exists(target) and not overwrite:
         raise FileExistsError(target)
