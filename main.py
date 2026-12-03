@@ -236,17 +236,21 @@ class TemplateDesignerApp(QMainWindow):
         # レンダリングされたHTMLにトグルマーカーの処理を適用
         final_html_for_preview = self._apply_toggle_markers(rendered_html_for_preview)
 
-        # CSSを直接HTMLに埋め込む
-        final_html_for_preview = final_html_for_preview.replace(
-            '<link rel="stylesheet" href="{{ static_url(\'css/style.css\') }}">',
-            '<style>' + css_content + '</style>'
+        # Jinja2展開後のstatic_url参照を処理する。
+        # 展開後は href="static/css/style.css" になるため、元のJinja式では検索しない。
+        final_html_for_preview = re.sub(
+            r'<link\\b(?=[^>]*\\bhref=["\\']static/css/style\\.css["\\'])[^>]*>',
+            lambda match: '<style>' + css_content + '</style>',
+            final_html_for_preview,
+            count=1,
         )
 
-        # JavaScriptを直接HTMLに埋め込む（今回は返信ボタンがないので、空または最小限に）
-        # <script>タグ自体は残し、中身を空にします
-        final_html_for_preview = final_html_for_preview.replace(
-            '<script src="{{ static_url(\'js/script.js\') }}"></script>',
-            "<script></script>" # JavaScript不要なので空のスクリプトタグに置換
+        # 現在は外部JavaScriptを使用しないため、展開後のscript参照を空にする。
+        final_html_for_preview = re.sub(
+            r'<script\\b(?=[^>]*\\bsrc=["\\']static/js/script\\.js["\\'])[^>]*>\\s*</script>',
+            '<script></script>',
+            final_html_for_preview,
+            count=1,
         )
 
         # フッター部分を削除（コピーライトが不要なため）
@@ -257,7 +261,13 @@ class TemplateDesignerApp(QMainWindow):
             end_idx = final_html_for_preview.find(footer_end, start_idx) + len(footer_end)
             final_html_for_preview = final_html_for_preview[:start_idx] + final_html_for_preview[end_idx:]
 
-        self.web_view.setHtml(final_html_for_preview)
+        preview_root = (
+            os.path.dirname(self.current_static_source)
+            if self.current_static_source
+            else os.path.dirname(os.path.abspath(__file__))
+        )
+        base_url = QUrl.fromLocalFile(os.path.abspath(preview_root) + os.sep)
+        self.web_view.setHtml(final_html_for_preview, base_url)
 
     def load_initial_content(self):
         """

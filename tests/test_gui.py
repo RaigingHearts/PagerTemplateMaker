@@ -13,8 +13,9 @@ class FakeWebView(main.QWidget):
         super().__init__(parent)
         self.last_html = None
 
-    def setHtml(self, html):
+    def setHtml(self, html, base_url=None):
         self.last_html = html
+        self.last_base_url = base_url
 
 
 def make_window(qtbot, monkeypatch):
@@ -101,3 +102,26 @@ def test_load_button_restores_bundle_into_editors(qtbot, monkeypatch, tmp_path):
     assert window.current_static_source == os.path.join(bundle, "static")
     assert window.web_view.last_html is not None
     assert "<main>Loaded HTML</main>" in window.web_view.last_html
+
+
+
+def test_preview_inlines_rendered_css_and_uses_bundle_base_url(qtbot, monkeypatch, tmp_path):
+    window = make_window(qtbot, monkeypatch)
+    bundle = save_template_bundle(
+        str(tmp_path),
+        "Preview",
+        '<link rel="stylesheet" href="{{ static_url(\'css/style.css\') }}">'
+        "<main>Preview content</main>",
+        "main { color: orange; }",
+    )
+    monkeypatch.setattr(
+        main.QFileDialog,
+        "getExistingDirectory",
+        lambda *args: bundle,
+    )
+
+    window.load_bundle_button.click()
+
+    assert '<style>main { color: orange; }</style>' in window.web_view.last_html
+    assert 'href="static/css/style.css"' not in window.web_view.last_html
+    assert window.web_view.last_base_url.toLocalFile() == bundle + os.sep
