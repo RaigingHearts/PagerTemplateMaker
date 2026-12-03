@@ -1,10 +1,10 @@
 # pager-template-maker/main.py # コピーペースト作業での識別用、除去しないように。
 import json  # 設定保存・読み込み用
 import os
-import re  # 正規表現用
 import sys
 
 from template_bundle import build_bundle_name, load_template_bundle, save_template_bundle
+from template_markers import apply_display_item_markers
 
 from jinja2 import (Environment, FileSystemLoader,  # Templateをインポート
                     Template)
@@ -196,12 +196,9 @@ class TemplateDesignerApp(QMainWindow):
         )
 
     def _apply_toggle_markers(self, html_string):
-        """
-        HTML文字列内のSTART/ENDマーカーをチェックボックスの状態に基づいて処理します。
-        チェックOFFの場合はブロックを削除、ONの場合はマーカーのみ削除。
-        """
+        """チェックボックスの状態に応じて項目別HTMLブロックを確定する。"""
         elements_to_toggle = {
-            'CHANNEL_ICON': self.checkbox_channel_icon.isChecked(), # 新しいチェックボックスの状態
+            'CHANNEL_ICON': self.checkbox_channel_icon.isChecked(),
             'VIDEO_TITLE': self.checkbox_video_title.isChecked(),
             'VIDEO_DESCRIPTION': self.checkbox_video_description.isChecked(),
             'VIDEO_THUMBNAIL': self.checkbox_video_thumbnail.isChecked(),
@@ -212,23 +209,8 @@ class TemplateDesignerApp(QMainWindow):
             'REPLY_AUTHOR': self.checkbox_reply_author.isChecked(),
             'REPLY_TEXT': self.checkbox_reply_text.isChecked(),
             'REPLY_META': self.checkbox_reply_meta.isChecked(),
-            'COMMENT_SUBMISSION': False, # コメント投稿セクションは常にOFF
         }
-
-        processed_html = html_string
-        for key, is_checked in elements_to_toggle.items():
-            # 正しいマーカー文字列を使用
-            start_marker = f"%"  # 修正箇所
-            end_marker = f"%"    # 修正箇所
-
-            # 正規表現でマーカー間のコンテンツを検索
-            pattern = re.compile(f"{re.escape(start_marker)}(.*?){re.escape(end_marker)}", re.DOTALL)
-
-            if not is_checked:
-                processed_html = pattern.sub("", processed_html)
-            else:
-                processed_html = processed_html.replace(start_marker, "").replace(end_marker, "")
-        return processed_html
+        return apply_display_item_markers(html_string, elements_to_toggle)
 
     def _do_update_preview(self):
         """実際のプレビュー更新処理（UI更新のみ）"""
