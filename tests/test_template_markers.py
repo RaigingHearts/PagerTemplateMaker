@@ -1,3 +1,4 @@
+import os
 import unittest
 
 from template_markers import MARKER_KEYS, apply_display_item_markers
@@ -49,6 +50,19 @@ class DisplayItemMarkerTests(unittest.TestCase):
             apply_display_item_markers(None, {})
         with self.assertRaises(ValueError):
             apply_display_item_markers("html", None)
+
+
+    def test_default_template_has_balanced_markers_for_every_item(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        template_path = os.path.join(root, "default", "pager-template.html")
+        with open(template_path, "r", encoding="utf-8") as stream:
+            template = stream.read()
+        for key in MARKER_KEYS:
+            with self.subTest(key=key):
+                start = "<!-- {}_START -->".format(key)
+                end = "<!-- {}_END -->".format(key)
+                self.assertGreater(template.count(start), 0)
+                self.assertEqual(template.count(start), template.count(end))
 
 
 if __name__ == "__main__":
