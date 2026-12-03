@@ -4,12 +4,14 @@ import os
 import re  # 正規表現用
 import sys
 
+from template_bundle import build_bundle_name, load_template_bundle, save_template_bundle
+
 from jinja2 import (Environment, FileSystemLoader,  # Templateをインポート
                     Template)
 from PyQt5.QtCore import Qt, QTimer, QUrl
 from PyQt5.QtWebEngineWidgets import QWebEngineView
 from PyQt5.QtWidgets import (QApplication, QCheckBox, QFileDialog, QGroupBox,
-                             QHBoxLayout, QMainWindow, QPushButton,
+                             QHBoxLayout, QInputDialog, QMainWindow, QMessageBox, QPushButton,
                              QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
 from preview_data import build_preview_context
@@ -141,6 +143,8 @@ class TemplateDesignerApp(QMainWindow):
         self.preview_timer.setInterval(300) # 0.3秒後に更新 (少し短縮)
         self.preview_timer.setSingleShot(True)
         self.preview_timer.timeout.connect(self._do_update_preview)
+
+        self.current_static_source = None
 
         # 初期コンテンツの読み込み
         self.load_initial_content()
@@ -296,7 +300,7 @@ class TemplateDesignerApp(QMainWindow):
         else:
             print(f"警告: デフォルトCSSファイルが見つかりません: {default_css_path}")
 
-        self.current_static_source = None\n        self._do_update_preview() # 初期読み込み後にプレビューを更新
+        self._do_update_preview() # 初期読み込み後にプレビューを更新
 
     def get_settings(self):
         """現在のチェックボックスの状態を辞書として取得"""
