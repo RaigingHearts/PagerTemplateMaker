@@ -61,6 +61,8 @@ def save_template_bundle(output_root, base_name, html_content, css_content,
         raise ValueError("CSS内容が文字列ではありません。")
     os.makedirs(output_root, exist_ok=True)
     target = os.path.join(output_root, bundle_name)
+    if os.path.islink(target) or (os.path.exists(target) and not os.path.isdir(target)):
+        raise ValueError("保存先にテンプレートセット以外のファイルがあります: {}".format(target))
     if os.path.exists(target) and not overwrite:
         raise FileExistsError(target)
 
