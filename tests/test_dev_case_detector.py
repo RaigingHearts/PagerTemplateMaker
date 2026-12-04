@@ -55,12 +55,12 @@ class DevCaseDetectorTests(unittest.TestCase):
         self.assertEqual(result["invalid_cases"], [])
 
     def test_real_data_directory_exclusion_is_case_insensitive(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            for name in ("REAL-DATA", "Real-Data"):
+        for name in ("REAL-DATA", "Real-Data"):
+            with tempfile.TemporaryDirectory() as temp_dir:
                 (Path(temp_dir) / name).mkdir()
-            result = detect_dev_cases(temp_dir)
-        self.assertEqual(result["valid_cases"], [])
-        self.assertEqual(result["invalid_cases"], [])
+                result = detect_dev_cases(temp_dir)
+            self.assertEqual(result["valid_cases"], [])
+            self.assertEqual(result["invalid_cases"], [])
 
     def test_link_or_reparse_case_directory_is_excluded(self):
         with tempfile.TemporaryDirectory() as temp_dir:
