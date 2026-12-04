@@ -4,8 +4,15 @@ import os
 
 import pytest
 
+import logmessages
 from legacy_backends import StandardFileIOBackend
 from settingsmanager import SettingsManager
+
+
+@pytest.fixture(autouse=True)
+def quiet_logging(monkeypatch):
+    for level in ("debug", "info", "warning", "error", "critical"):
+        monkeypatch.setattr(logmessages, level, lambda *args, **kwargs: None)
 
 
 def make_manager(tmp_path):
