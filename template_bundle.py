@@ -72,7 +72,16 @@ def save_template_bundle(output_root, base_name, html_content, css_content,
         raise ValueError("HTMLテンプレートが空です。")
     if not isinstance(css_content, str):
         raise ValueError("CSS内容が文字列ではありません。")
-    os.makedirs(output_root, exist_ok=True)
+    # Do not let an existing link/junction redirect writes outside the
+    # intended Maker output directory.
+    if os.path.lexists(output_root):
+        if _is_link_or_reparse_point(output_root) or not os.path.isdir(output_root):
+            raise ValueError("出力先ルートにリンク・再解析ポイント、またはフォルダ以外は指定できません。")
+    else:
+        os.makedirs(output_root)
+    if _is_link_or_reparse_point(output_root) or not os.path.isdir(output_root):
+        raise ValueError("出力先ルートが安全なフォルダではありません。")
+
     target = os.path.join(output_root, bundle_name)
     if os.path.lexists(target) and (
         _is_link_or_reparse_point(target) or not os.path.isdir(target)
