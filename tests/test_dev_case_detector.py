@@ -7,6 +7,7 @@ import unittest
 from unittest import mock
 
 import dev_case_detector
+import legacy_backends
 from dev_case_detector import detect_dev_cases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,7 +69,7 @@ class DevCaseDetectorTests(unittest.TestCase):
             alias.mkdir()
             with mock.patch.object(
                 dev_case_detector, "_is_link_or_reparse_point",
-                side_effect=lambda path: Path(path).name == "alias-case",
+                side_effect=lambda path, file_io=None: Path(path).name == "alias-case",
             ):
                 result = detect_dev_cases(temp_dir)
         self.assertEqual(result["valid_cases"], [])
@@ -81,8 +82,8 @@ class DevCaseDetectorTests(unittest.TestCase):
             fake_stat = type("Stat", (), {
                 "st_file_attributes": dev_case_detector.FILE_ATTRIBUTE_REPARSE_POINT
             })()
-            with mock.patch.object(dev_case_detector.os.path, "islink", return_value=False):
-                with mock.patch.object(dev_case_detector.os, "lstat", return_value=fake_stat):
+            with mock.patch.object(legacy_backends.os.path, "islink", return_value=False):
+                with mock.patch.object(legacy_backends.os, "lstat", return_value=fake_stat):
                     self.assertTrue(dev_case_detector._is_link_or_reparse_point(case))
 
     def test_uninspectable_case_directory_is_excluded(self):
