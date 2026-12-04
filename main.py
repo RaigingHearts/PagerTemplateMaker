@@ -3,6 +3,7 @@ import json  # 設定保存・読み込み用
 import os
 import re
 import sys
+from urllib.parse import urljoin
 
 from template_bundle import build_bundle_name, load_template_bundle, save_template_bundle
 from template_markers import apply_display_item_markers
@@ -16,6 +17,50 @@ from PyQt5.QtWidgets import (QApplication, QCheckBox, QFileDialog, QGroupBox,
                              QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
 from preview_data import build_preview_context
+
+
+def preview_root_for_css(static_source):
+    if static_source:
+        return os.path.dirname(static_source)
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def _rewrite_css_asset_urls(css_content, css_base_url):
+    """Resolve relative CSS url() and quoted @import paths against style.css."""
+    def resolve_reference(reference):
+        value = reference.strip()
+        if (not value or value.startswith(("#", "/", "//"))
+                or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", value)):
+            return reference
+        return urljoin(css_base_url, value)
+
+    def replace_url(match):
+        quote = match.group("quote") or ""
+        reference = match.group("reference")
+        return "url({0}{1}{0})".format(
+            quote, resolve_reference(reference)
+        )
+
+    rewritten = re.sub(
+        r"url\(\s*(?P<quote>['\"]?)(?P<reference>.*?)(?P=quote)\s*\)",
+        replace_url,
+        css_content,
+        flags=re.IGNORECASE,
+    )
+
+    def replace_import(match):
+        return "{0}{1}{2}{1}".format(
+            match.group(1), match.group(2),
+            resolve_reference(match.group(3)),
+        )
+
+    return re.sub(
+        r"(@import\s+)(['\"])([^'\"]+)(['\"])",
+        replace_import,
+        rewritten,
+        flags=re.IGNORECASE,
+    )
+
 
 
 class TemplateDesignerApp(QMainWindow):
@@ -146,6 +191,7 @@ class TemplateDesignerApp(QMainWindow):
         self.preview_timer.timeout.connect(self._do_update_preview)
 
         self.current_static_source = None
+        self.current_css_path = None
 
         # 初期コンテンツの読み込み
         self.load_initial_content()
@@ -237,22 +283,24 @@ class TemplateDesignerApp(QMainWindow):
         # レンダリングされたHTMLにトグルマーカーの処理を適用
         final_html_for_preview = self._apply_toggle_markers(rendered_html_for_preview)
 
+        # CSSをインライン化すると相対URLの基準がCSSファイルからHTMLへ
+        # 変わるため、CSSファイルを基準に絶対file URLへ解決しておく。
+        css_base_path = self.current_css_path or os.path.join(
+            preview_root_for_css(self.current_static_source),
+            "static", "css", "style.css",
+        )
+        css_base_url = QUrl.fromLocalFile(os.path.abspath(css_base_path)).toString()
+        preview_css = _rewrite_css_asset_urls(css_content, css_base_url)
+
         # Jinja2展開後のstatic_url参照を処理する。
-        # 展開後は href="static/css/style.css" になるため、元のJinja式では検索しない。
         final_html_for_preview = re.sub(
             r"<link[^>]*static/css/style[.]css[^>]*>",
-            lambda match: '<style>' + css_content + '</style>',
+            lambda match: '<style>' + preview_css + '</style>',
             final_html_for_preview,
             count=1,
         )
 
-        # 現在は外部JavaScriptを使用しないため、展開後のscript参照を空にする。
-        final_html_for_preview = re.sub(
-            r"<script[^>]*static/js/script[.]js[^>]*>.*?</script>",
-            '<script></script>',
-            final_html_for_preview,
-            count=1,
-        )
+        # script srcは空に置換せず残す。bundleのbase URLから実ファイルを読み込む。
 
         # フッター部分を削除（コピーライトが不要なため）
         footer_start = "<footer>"
@@ -288,6 +336,7 @@ class TemplateDesignerApp(QMainWindow):
 
         # CSSファイルの初期読み込み
         if os.path.exists(default_css_path):
+            self.current_css_path = default_css_path
             with open(default_css_path, 'r', encoding='utf-8') as f:
                 self.css_editor.setPlainText(f.read())
         else:
@@ -363,6 +412,7 @@ class TemplateDesignerApp(QMainWindow):
             with open(filepath, 'r', encoding='utf-8') as stream:
                 self.html_editor.setPlainText(stream.read())
             self.current_static_source = None
+            self.current_css_path = None
             self._do_update_preview()
 
     def load_css(self):
@@ -372,6 +422,7 @@ class TemplateDesignerApp(QMainWindow):
         if filepath:
             with open(filepath, 'r', encoding='utf-8') as stream:
                 self.css_editor.setPlainText(stream.read())
+            self.current_css_path = filepath
             self._do_update_preview()
 
     def load_template_bundle_dialog(self):
@@ -390,6 +441,10 @@ class TemplateDesignerApp(QMainWindow):
         self.html_editor.setPlainText(html_content)
         self.css_editor.setPlainText(css_content)
         self.current_static_source = static_source
+        self.current_css_path = (
+            os.path.join(static_source, "css", "style.css")
+            if static_source else None
+        )
         self._do_update_preview()
 
     def save_template_bundle_dialog(self):
