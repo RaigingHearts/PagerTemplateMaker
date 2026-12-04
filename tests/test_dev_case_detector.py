@@ -82,7 +82,7 @@ class DevCaseDetectorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
             with mock.patch.object(
-                dev_case_detector, "_is_link_or_reparse_point",
+                dev_case_detector.FileIOAdapter, "is_link_or_reparse_point",
                 side_effect=OSError("metadata denied"),
             ):
                 result = detect_dev_cases(root)
@@ -119,11 +119,12 @@ class DevCaseDetectorTests(unittest.TestCase):
             self._copy_case("empty-comments", Path(temp_dir))
             original = dev_case_detector._is_link_or_reparse_point
             def inspect(path, file_io=None):
-                if Path(path).name == VIDEO_FILE:
+                if Path(path).name == dev_case_detector.VIDEO_FILE:
                     raise OSError("metadata denied")
                 return original(path, file_io)
             with mock.patch.object(
-                dev_case_detector, "_is_link_or_reparse_point", side_effect=inspect
+                dev_case_detector.FileIOAdapter, "is_link_or_reparse_point",
+                side_effect=inspect,
             ):
                 result = detect_dev_cases(temp_dir)
         self.assertEqual(result["valid_cases"], [])
