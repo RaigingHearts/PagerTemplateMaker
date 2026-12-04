@@ -70,6 +70,10 @@ def test_default_gui_adapter_stack_round_trips_legacy_flat_config(
     monkeypatch.setattr(appconfig, "BASE_DIRPATH", str(tmp_path))
     monkeypatch.setattr(appconfig, "APPDATA_DIRPATH", str(tmp_path / "PagerTemplateMaker_appdata"))
 
+    config_path = str(tmp_path / "config.json")
+    with open(config_path, "r", encoding="utf-8") as stream:
+        defaults_before_save = json.load(stream)
+
     first = main.TemplateDesignerApp()
     qtbot.addWidget(first)
     first.preview_timer.stop()
@@ -78,7 +82,6 @@ def test_default_gui_adapter_stack_round_trips_legacy_flat_config(
     expected = first.get_settings()
     first.save_settings()
 
-    config_path = str(tmp_path / "config.json")
     user_settings_path = os.path.join(
         str(tmp_path / "PagerTemplateMaker_appdata"), "settings.json"
     )
@@ -88,7 +91,7 @@ def test_default_gui_adapter_stack_round_trips_legacy_flat_config(
         saved = json.load(stream)
 
     assert saved == expected
-    assert defaults_after_save["video_description"] is True
+    assert defaults_after_save == defaults_before_save
     assert "template_designer" not in saved
 
     second = main.TemplateDesignerApp()
