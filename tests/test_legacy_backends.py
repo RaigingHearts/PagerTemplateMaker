@@ -55,9 +55,8 @@ class LegacyConfigStoreBackendTests(unittest.TestCase):
 
     def test_legacy_config_remains_flat_not_namespace_wrapped(self):
         settings = {"reply_text": True}
-        self.store.save_settings("template_designer", settings)
-        with open(self.path, "r", encoding="utf-8") as file:
-            parsed = json.load(file)
+        self.file_io.write_json(self.path, settings)
+        parsed = self.store.load_settings("template_designer", {})
         self.assertEqual(parsed, settings)
         self.assertNotIn("template_designer", parsed)
 
