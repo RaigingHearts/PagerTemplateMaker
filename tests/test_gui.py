@@ -138,7 +138,7 @@ def test_preview_preserves_javascript_and_resolves_css_relative_assets(
         "AssetPreview",
         '<link rel="stylesheet" href="{{ static_url(\'css/style.css\') }}">'
         '<script src="{{ static_url(\'js/script.js\') }}"></script>',
-        "body { background-image: url('../images/logo.svg'); } @import 'extra.css';",
+        "@import 'extra.css'; body { background-image: url('../images/logo.svg'); }",
     )
     images = os.path.join(bundle, "static", "images")
     scripts = os.path.join(bundle, "static", "js")
