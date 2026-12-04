@@ -43,8 +43,9 @@ dev/real-data/
 # アプリケーションの設定用ファイル
 *settings.json
 *config.json
-# アプリケーションのログ出力ファイル
+# アプリケーションのログ出力ファイルと永続データ
 *.log
+PagerTemplateMaker_appdata/
 # アプリケーションが取得したデータ群など
 rawdata/
 
