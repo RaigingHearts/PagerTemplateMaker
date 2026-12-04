@@ -127,19 +127,28 @@ def save_template_bundle(output_root, base_name, html_content, css_content,
             shutil.rmtree(backup)
 
 
-def load_template_bundle(bundle_path):
-    if not os.path.isdir(bundle_path):
+def load_template_bundle(bundle_path, file_io=None):
+    """Load a bundle, using the injected generic reader when supplied."""
+    is_dir = file_io.is_dir if file_io is not None else os.path.isdir
+    is_file = file_io.is_file if file_io is not None else os.path.isfile
+    read_text = file_io.read_text if file_io is not None else _read_utf8_text
+
+    if not is_dir(bundle_path):
         raise ValueError("テンプレートセットのフォルダではありません。")
     html_path = os.path.join(bundle_path, "template.html")
-    if not os.path.isfile(html_path):
+    if not is_file(html_path):
         raise ValueError("template.html が見つかりません。")
     css_path = os.path.join(bundle_path, "static", "css", "style.css")
-    with open(html_path, "r", encoding="utf-8") as stream:
-        html_content = stream.read()
-    if os.path.isfile(css_path):
-        with open(css_path, "r", encoding="utf-8") as stream:
-            css_content = stream.read()
+    html_content = read_text(html_path)
+    if is_file(css_path):
+        css_content = read_text(css_path)
     else:
         css_content = ""
     static_path = os.path.join(bundle_path, "static")
-    return html_content, css_content, static_path if os.path.isdir(static_path) else None
+    return html_content, css_content, static_path if is_dir(static_path) else None
+
+
+def _read_utf8_text(path):
+    """Preserve the legacy standalone API when no adapter is injected."""
+    with open(path, "r", encoding="utf-8") as stream:
+        return stream.read()

@@ -430,7 +430,9 @@ class TemplateDesignerApp(QMainWindow):
         if not bundle_path:
             return
         try:
-            html_content, css_content, static_source = load_template_bundle(bundle_path)
+            html_content, css_content, static_source = load_template_bundle(
+                bundle_path, file_io=self.file_io
+            )
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, "読み込みエラー", str(error))
             return
