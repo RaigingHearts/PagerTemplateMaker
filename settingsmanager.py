@@ -18,6 +18,7 @@ class SettingsManager:
         self.user_settings_path = user_settings_path
         self.save_blocked = False
         self.last_error = None
+        self._settings = {}
 
     @staticmethod
     def _require_mapping(value, path):
@@ -49,6 +50,7 @@ class SettingsManager:
         if not self._file_io.exists(self.user_settings_path):
             self._file_io.ensure_directory(os.path.dirname(self.user_settings_path))
             self._file_io.write_json_atomic(self.user_settings_path, defaults)
+            self._settings = dict(defaults)
             logmessages.info("初回ユーザー設定を作成しました: {}".format(self.user_settings_path))
             return defaults
 
@@ -60,6 +62,7 @@ class SettingsManager:
         except (ValueError, json.JSONDecodeError, OSError) as error:
             self.save_blocked = True
             self.last_error = error
+            self._settings = dict(defaults)
             logmessages.error(
                 "ユーザー設定を読み込めません。既定値で起動し、破損ファイルは保全します: {}".format(error),
                 exc_info=True,
@@ -72,6 +75,7 @@ class SettingsManager:
             # Add newly introduced defaults without discarding existing user keys.
             self._file_io.write_json_atomic(self.user_settings_path, merged)
             logmessages.info("ユーザー設定に新しい既定値を補完しました。")
+        self._settings = dict(merged)
         return merged
 
     def save_settings(self, namespace, settings):
@@ -81,4 +85,7 @@ class SettingsManager:
                 "読み込みに失敗したユーザー設定を保全するため、今セッション中の自動保存を停止しています。"
             )
         self._file_io.ensure_directory(os.path.dirname(self.user_settings_path))
-        self._file_io.write_json_atomic(self.user_settings_path, dict(settings))
+        updated = dict(self._settings)
+        updated.update(settings)
+        self._file_io.write_json_atomic(self.user_settings_path, updated)
+        self._settings = updated
