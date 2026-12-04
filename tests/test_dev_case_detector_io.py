@@ -1,10 +1,10 @@
 """Integration tests for the developer detector's injected I/O boundaries."""
 from pathlib import Path
 import unittest
-from unittest.mock import patch
 
 from app_adapters import FileIOAdapter
 from dev_case_detector import detect_dev_cases
+from json_reader import read_json_file
 from legacy_backends import StandardFileIOBackend
 
 ROOT = Path(__file__).resolve().parents[1]
