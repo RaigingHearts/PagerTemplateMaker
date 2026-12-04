@@ -4,6 +4,7 @@ import os
 import re
 import sys
 from urllib.parse import urljoin
+import copy
 
 from template_bundle import build_bundle_name, load_template_bundle, save_template_bundle
 from template_markers import apply_display_item_markers
@@ -12,11 +13,12 @@ from jinja2 import (Environment, FileSystemLoader,  # Templateをインポート
                     Template)
 from PyQt5.QtCore import Qt, QTimer, QUrl
 from PyQt5.QtWebEngineWidgets import QWebEngineView
-from PyQt5.QtWidgets import (QApplication, QCheckBox, QFileDialog, QGroupBox,
+from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QGroupBox,
                              QHBoxLayout, QInputDialog, QMainWindow, QMessageBox, QPushButton,
                              QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
-from preview_data import build_preview_context
+from preview_data import build_preview_context, load_preview_case
+from dev_case_detector import detect_dev_cases
 from json_reader import read_json_file
 from app_adapters import FileIOAdapter, ConfigStoreAdapter
 from legacy_backends import StandardFileIOBackend, LegacyConfigStoreBackend
@@ -184,6 +186,25 @@ class TemplateDesignerApp(QMainWindow):
         self.checkbox_reply_text.stateChanged.connect(self.update_preview)
         self.checkbox_reply_meta.stateChanged.connect(self.update_preview)
 
+        # 開発用RAWプレビューケース選択（通常プレビューとは独立した一時状態）
+        self.dev_case_group = QGroupBox("開発用プレビューケース")
+        self.dev_case_layout = QVBoxLayout()
+        self.dev_case_group.setLayout(self.dev_case_layout)
+        self.dev_case_selector = QComboBox()
+        self.dev_case_selector.addItem("通常プレビュー", None)
+        self.dev_case_selector.currentIndexChanged.connect(self.update_preview)
+        self.dev_case_layout.addWidget(self.dev_case_selector)
+
+        self.dev_case_buttons_layout = QHBoxLayout()
+        self.refresh_dev_cases_button = QPushButton("ケース再検出")
+        self.refresh_dev_cases_button.clicked.connect(self.refresh_dev_cases)
+        self.dev_case_buttons_layout.addWidget(self.refresh_dev_cases_button)
+        self.show_dev_case_results_button = QPushButton("検出結果")
+        self.show_dev_case_results_button.clicked.connect(self.show_dev_case_results)
+        self.dev_case_buttons_layout.addWidget(self.show_dev_case_results_button)
+        self.dev_case_layout.addLayout(self.dev_case_buttons_layout)
+        self.settings_layout.addWidget(self.dev_case_group)
+
         self.settings_layout.addStretch(1) # 残りのスペースを埋める
 
         # --- 右側のプレビュー部分 ---
@@ -199,6 +220,11 @@ class TemplateDesignerApp(QMainWindow):
 
         self.current_static_source = None
         self.current_css_path = None
+        self.dev_case_result = {"valid_cases": [], "invalid_cases": [], "errors": [], "case_data": {}}
+        self.dev_case_root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dev")
+
+        # 開発用ケースは起動時に検出する。選択状態は保存せず毎回通常プレビューから開始。
+        self.refresh_dev_cases()
 
         # 初期コンテンツの読み込み
         self.load_initial_content()
@@ -248,6 +274,65 @@ class TemplateDesignerApp(QMainWindow):
             },
         )
 
+    def refresh_dev_cases(self):
+        """再検出して有効ケースだけを選択肢へ反映する。"""
+        previous_case = self.dev_case_selector.currentData()
+        result = detect_dev_cases(
+            self.dev_case_root, include_data=True, file_io=self.file_io
+        )
+        self.dev_case_result = result
+
+        self.dev_case_selector.blockSignals(True)
+        self.dev_case_selector.clear()
+        self.dev_case_selector.addItem("通常プレビュー", None)
+        for case_path in result["valid_cases"]:
+            self.dev_case_selector.addItem(case_path.name, case_path.name)
+
+        restored_index = self.dev_case_selector.findData(previous_case)
+        self.dev_case_selector.setCurrentIndex(
+            restored_index if restored_index >= 0 else 0
+        )
+        self.dev_case_selector.blockSignals(False)
+        self.update_preview()
+
+    def show_dev_case_results(self):
+        """有効・無効ケースと検出エラーを診断ダイアログに表示する。"""
+        result = self.dev_case_result
+        lines = []
+        valid_names = [path.name for path in result["valid_cases"]]
+        lines.append("有効ケース: {}".format(
+            "、".join(valid_names) if valid_names else "なし"
+        ))
+        if result["invalid_cases"]:
+            lines.append("")
+            lines.append("無効ケース:")
+            for case in result["invalid_cases"]:
+                lines.append("- {}: {}".format(
+                    case["name"], " / ".join(case["errors"])
+                ))
+        if result["errors"]:
+            lines.append("")
+            lines.append("検出エラー:")
+            lines.extend("- {}".format(error) for error in result["errors"])
+        if not result["invalid_cases"] and not result["errors"]:
+            lines.append("")
+            lines.append("無効ケース・検出エラーはありません。")
+        QMessageBox.information(
+            self, "開発用プレビューケースの検出結果", "\n".join(lines)
+        )
+
+    def _get_preview_data(self):
+        """選択中ケース、または固定デフォルトのプレビュー用データを返す。"""
+        case_name = self.dev_case_selector.currentData()
+        if case_name is None:
+            return self._get_dummy_data()
+        case_data = self.dev_case_result.get("case_data", {}).get(case_name)
+        if case_data is None:
+            # 再検出との競合や不整合時は通常プレビューへ安全にフォールバック。
+            return self._get_dummy_data()
+        # build_preview_context は一部フィールドを正規化するため、検出結果を複製して渡す。
+        return load_preview_case(copy.deepcopy(case_data))
+
     def _apply_toggle_markers(self, html_string):
         """チェックボックスの状態に応じて項目別HTMLブロックを確定する。"""
         elements_to_toggle = {
@@ -280,7 +365,7 @@ class TemplateDesignerApp(QMainWindow):
             return f"static/{path}"
         env.globals['static_url'] = static_url
 
-        dummy_data = self._get_dummy_data()
+        dummy_data = self._get_preview_data()
         rendered_html_for_preview = template.render(
             video=dummy_data['video'],
             comments=dummy_data['comments']
