@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 
 import appconfig
 import main
@@ -177,17 +178,8 @@ def test_preview_preserves_javascript_and_resolves_css_relative_assets(
 
 def test_checkbox_settings_are_saved_when_window_closes(qtbot, monkeypatch, tmp_path):
     source_root = appconfig.BASE_DIRPATH
-    os.makedirs(str(tmp_path / "default"))
-    for filename in ("pager-template.html", "style.css"):
-        source = os.path.join(source_root, "default", filename)
-        with open(source, "r", encoding="utf-8") as stream:
-            content = stream.read()
-        with open(str(tmp_path / "default" / filename), "w", encoding="utf-8") as stream:
-            stream.write(content)
-    with open(os.path.join(source_root, "config.json"), "r", encoding="utf-8") as stream:
-        defaults = stream.read()
-    with open(str(tmp_path / "config.json"), "w", encoding="utf-8") as stream:
-        stream.write(defaults)
+    shutil.copytree(os.path.join(source_root, "default"), str(tmp_path / "default"))
+    shutil.copy2(os.path.join(source_root, "config.json"), str(tmp_path / "config.json"))
 
     monkeypatch.setattr(main, "__file__", str(tmp_path / "main.py"))
     monkeypatch.setattr(appconfig, "BASE_DIRPATH", str(tmp_path))
