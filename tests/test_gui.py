@@ -24,6 +24,8 @@ class FakeWebView(main.QWidget):
 def make_window(qtbot, monkeypatch, tmp_path):
     monkeypatch.setattr(main, "QWebEngineView", FakeWebView)
     monkeypatch.setattr(appconfig, "APPDATA_DIRPATH", str(tmp_path / "test_appdata"))
+    for level in ("debug", "info", "warning", "error", "critical"):
+        monkeypatch.setattr(main.logmessages, level, lambda *args, **kwargs: None)
     window = main.TemplateDesignerApp()
     qtbot.addWidget(window)
     window.preview_timer.stop()
