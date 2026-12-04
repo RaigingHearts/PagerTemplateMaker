@@ -127,3 +127,38 @@ def test_preview_inlines_rendered_css_and_uses_bundle_base_url(qtbot, monkeypatc
     actual_base = os.path.normcase(os.path.normpath(window.web_view.last_base_url.toLocalFile()))
     expected_base = os.path.normcase(os.path.normpath(bundle + os.sep))
     assert actual_base == expected_base
+
+
+def test_preview_preserves_javascript_and_resolves_css_relative_assets(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch)
+    bundle = save_template_bundle(
+        str(tmp_path),
+        "AssetPreview",
+        '<link rel="stylesheet" href="{{ static_url(\'css/style.css\') }}">'
+        '<script src="{{ static_url(\'js/script.js\') }}"></script>',
+        "body { background-image: url('../images/logo.svg'); }",
+    )
+    images = os.path.join(bundle, "static", "images")
+    scripts = os.path.join(bundle, "static", "js")
+    os.makedirs(images)
+    os.makedirs(scripts)
+    with open(os.path.join(images, "logo.svg"), "w", encoding="utf-8") as stream:
+        stream.write("<svg/>")
+    with open(os.path.join(scripts, "script.js"), "w", encoding="utf-8") as stream:
+        stream.write("window.previewAssetLoaded = true;")
+
+    monkeypatch.setattr(
+        main.QFileDialog,
+        "getExistingDirectory",
+        lambda *args: bundle,
+    )
+    window.load_bundle_button.click()
+
+    expected_image_url = main.QUrl.fromLocalFile(
+        os.path.join(images, "logo.svg")
+    ).toString()
+    assert expected_image_url in window.web_view.last_html
+    assert '<script src="static/js/script.js"></script>' in window.web_view.last_html
+    assert "<script></script>" not in window.web_view.last_html
