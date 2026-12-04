@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from app_adapters import FileIOAdapter
-from dev_case_detector import detect_dev_cases, read_json_file
+from dev_case_detector import detect_dev_cases
 from legacy_backends import StandardFileIOBackend
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,6 +27,14 @@ class RecordingFileIOBackend(StandardFileIOBackend):
         self.calls.append(("is_file", path))
         return super().is_file(path)
 
+    def read_json(self, path):
+        self.calls.append(("read_json", path))
+        return super().read_json(path)
+
+    def is_link_or_reparse_point(self, path):
+        self.calls.append(("is_link_or_reparse_point", path))
+        return super().is_link_or_reparse_point(path)
+
 
 class DevCaseDetectorIOTests(unittest.TestCase):
     def test_detector_uses_injected_file_io_for_filesystem_operations(self):
@@ -39,13 +47,19 @@ class DevCaseDetectorIOTests(unittest.TestCase):
         self.assertTrue(any(name == "list_directory" for name, _ in backend.calls))
         self.assertTrue(any(name == "is_file" for name, _ in backend.calls))
         self.assertTrue(any(name == "is_dir" for name, _ in backend.calls))
+        self.assertEqual(sum(name == "read_json" for name, _ in backend.calls), 12)
+        self.assertTrue(any(
+            name == "is_link_or_reparse_point" for name, _ in backend.calls
+        ))
 
-    def test_detector_uses_generic_json_reader_for_all_case_files(self):
-        with patch("dev_case_detector.read_json_file", wraps=read_json_file) as loader:
-            result = detect_dev_cases(DEV, include_data=True)
+    def test_detector_uses_injected_json_reader_for_all_case_files(self):
+        backend = RecordingFileIOBackend()
+        result = detect_dev_cases(
+            DEV, file_io=FileIOAdapter(backend), include_data=True
+        )
 
         self.assertEqual(len(result["valid_cases"]), 4)
-        self.assertEqual(loader.call_count, 12)
+        self.assertEqual(sum(name == "read_json" for name, _ in backend.calls), 12)
 
     def test_custom_json_loader_remains_supported(self):
         loaded_paths = []
