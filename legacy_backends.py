@@ -100,7 +100,7 @@ class StandardFileIOBackend:
 
 
 class LegacyConfigStoreBackend:
-    """Keep the existing flat config.json format while exposing the store API."""
+    """Read legacy flat defaults without permitting runtime writes to config.json."""
 
     def __init__(self, file_io, config_path):
         self._file_io = file_io
@@ -114,5 +114,6 @@ class LegacyConfigStoreBackend:
         return self._file_io.read_json(self._config_path)
 
     def save_settings(self, namespace, settings):
-        # Keep the current flat JSON schema and UTF-8/indentation behavior.
-        self._file_io.write_json(self._config_path, settings)
+        raise RuntimeError(
+            "config.json is developer-managed and read-only; use appdata/settings.json."
+        )
