@@ -19,7 +19,6 @@ from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QG
 
 from preview_data import build_preview_context, load_preview_case
 from dev_case_detector import detect_dev_cases
-from json_reader import read_json_file
 from app_adapters import FileIOAdapter, ConfigStoreAdapter
 from legacy_backends import StandardFileIOBackend, LegacyConfigStoreBackend
 
@@ -241,7 +240,7 @@ class TemplateDesignerApp(QMainWindow):
         指定されたJSONファイルからデータを読み込みます。
         """
         try:
-            return read_json_file(filepath)
+            return self.file_io.read_json(filepath)
         except FileNotFoundError:
             # Preserve the existing preview behavior for missing optional data.
             return None
@@ -509,7 +508,7 @@ class TemplateDesignerApp(QMainWindow):
     def load_template_bundle_dialog(self):
         """既存テンプレートセットのHTML/CSSとstatic資産を読み込む。"""
         initial_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'custom_template_output')
-        if not os.path.isdir(initial_dir):
+        if not self.file_io.is_dir(initial_dir):
             initial_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'default')
         bundle_path = QFileDialog.getExistingDirectory(self, "テンプレートセットを選択", initial_dir)
         if not bundle_path:
@@ -544,7 +543,7 @@ class TemplateDesignerApp(QMainWindow):
             return
         target = os.path.join(output_root, bundle_name)
         overwrite = False
-        if os.path.exists(target):
+        if self.file_io.exists(target):
             answer = QMessageBox.question(
                 self, "上書き確認", "同名のテンプレートセットが存在します。置き換えますか？",
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No
