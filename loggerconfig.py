@@ -48,7 +48,11 @@ def initialize_logging(level=logging.INFO, appdata_dir=None):
 
     try:
         os.makedirs(log_directory, exist_ok=True)
-        log_path = os.path.join(log_directory, appconfig.LOG_FILENAME)
+        log_path = (
+            appconfig.LOG_FILEPATH
+            if appdata_dir is None
+            else os.path.join(log_directory, appconfig.LOG_FILENAME)
+        )
         file_handler = RotatingFileHandler(
             log_path,
             maxBytes=_MAX_LOG_BYTES,
