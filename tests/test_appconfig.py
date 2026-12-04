@@ -1,5 +1,6 @@
 """Tests for application identity and path conventions."""
 import os
+import sys
 
 import appconfig
 
@@ -16,6 +17,10 @@ def test_appdata_directory_uses_shared_name_convention():
     )
 
 
-def test_source_execution_uses_module_directory_as_base(monkeypatch):
-    monkeypatch.delattr(appconfig.sys, "frozen", raising=False)
-    assert appconfig.BASE_DIRPATH == os.path.dirname(appconfig.APP_FILEPATH)
+def test_base_directory_matches_execution_mode():
+    if getattr(sys, "frozen", False):
+        expected_base = os.path.dirname(os.path.abspath(sys.executable))
+    else:
+        expected_base = os.path.dirname(os.path.abspath(appconfig.__file__))
+    assert appconfig.APP_FILEPATH == os.path.abspath(appconfig.__file__)
+    assert appconfig.BASE_DIRPATH == expected_base
