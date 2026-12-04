@@ -85,7 +85,7 @@ def test_save_button_writes_selected_html_and_editor_css(
 
 
 def test_load_button_restores_bundle_into_editors(qtbot, monkeypatch, tmp_path):
-    window = make_window(qtbot, monkeypatch)
+    window = make_window(qtbot, monkeypatch, tmp_path)
     bundle = save_template_bundle(
         str(tmp_path),
         "Reloaded",
@@ -109,7 +109,7 @@ def test_load_button_restores_bundle_into_editors(qtbot, monkeypatch, tmp_path):
 
 
 def test_preview_inlines_rendered_css_and_uses_bundle_base_url(qtbot, monkeypatch, tmp_path):
-    window = make_window(qtbot, monkeypatch)
+    window = make_window(qtbot, monkeypatch, tmp_path)
     bundle = save_template_bundle(
         str(tmp_path),
         "Preview",
@@ -135,7 +135,7 @@ def test_preview_inlines_rendered_css_and_uses_bundle_base_url(qtbot, monkeypatc
 def test_preview_preserves_javascript_and_resolves_css_relative_assets(
     qtbot, monkeypatch, tmp_path
 ):
-    window = make_window(qtbot, monkeypatch)
+    window = make_window(qtbot, monkeypatch, tmp_path)
     bundle = save_template_bundle(
         str(tmp_path),
         "AssetPreview",
@@ -195,7 +195,7 @@ def test_checkbox_settings_are_saved_when_window_closes(qtbot, monkeypatch, tmp_
         appconfig, "APPDATA_DIRPATH",
         str(tmp_path / "PagerTemplateMaker_appdata"),
     )
-    window = make_window(qtbot, monkeypatch)
+    window = make_window(qtbot, monkeypatch, tmp_path)
     window.checkbox_video_description.setChecked(False)
 
     window.close()
