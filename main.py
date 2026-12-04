@@ -476,8 +476,10 @@ class TemplateDesignerApp(QMainWindow):
             logmessages.info("設定を {} から読み込みました。".format(config_filepath))
         except json.JSONDecodeError:
             logmessages.error("設定ファイル {} のJSON形式が不正です。".format(config_filepath))
+            QMessageBox.warning(self, "設定読み込みエラー", "設定ファイルのJSON形式が不正です。")
         except Exception as e:
             logmessages.error("設定ファイルの読み込み中にエラーが発生しました: {}".format(e), exc_info=True)
+            QMessageBox.warning(self, "設定読み込みエラー", str(e))
 
     def save_settings(self):
         """現在のチェックボックスの状態を設定ファイルに保存する"""
@@ -488,6 +490,7 @@ class TemplateDesignerApp(QMainWindow):
             logmessages.info("設定を {} に保存しました。".format(config_filepath))
         except Exception as e:
             logmessages.error("設定ファイルの保存中にエラーが発生しました: {}".format(e), exc_info=True)
+            QMessageBox.warning(self, "設定保存エラー", str(e))
 
     def load_html(self):
         """HTMLファイルを読み込みエディタに表示"""
