@@ -3,6 +3,7 @@
 This module deliberately has no GUI or application-framework dependencies.
 """
 import json
+import os
 from pathlib import Path
 
 from app_adapters import FileIOAdapter
@@ -15,6 +16,19 @@ CHANNEL_FILE = "dummy-channel-info.json"
 COMMENTS_FILE = "dummy-comments.json"
 REQUIRED_FILES = (VIDEO_FILE, CHANNEL_FILE, COMMENTS_FILE)
 EXCLUDED_CASE_NAMES = frozenset(("real-data",))
+FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+
+
+def _is_link_or_reparse_point(path):
+    """Return True for links, junctions, reparse points, or unknown metadata."""
+    if os.path.islink(str(path)):
+        return True
+    try:
+        attributes = getattr(os.lstat(str(path)), "st_file_attributes", 0)
+    except OSError:
+        # An entry whose metadata cannot be checked is never a preview case.
+        return True
+    return bool(attributes & FILE_ATTRIBUTE_REPARSE_POINT)
 
 
 class _CaseValidationError(Exception):
@@ -167,7 +181,8 @@ def detect_dev_cases(dev_root, json_loader=None, include_data=False, file_io=Non
     try:
         case_dirs = sorted(
             (root / name for name in io.list_directory(root)
-             if io.is_dir(root / name)),
+             if not _is_link_or_reparse_point(root / name)
+             and io.is_dir(root / name)),
             key=lambda entry: entry.name.lower(),
         )
     except OSError as error:
@@ -175,7 +190,7 @@ def detect_dev_cases(dev_root, json_loader=None, include_data=False, file_io=Non
         return result
 
     for case_dir in case_dirs:
-        if case_dir.name in EXCLUDED_CASE_NAMES:
+        if case_dir.name.casefold() in EXCLUDED_CASE_NAMES:
             continue
         try:
             case_data = _validate_case(case_dir, loader, io)
