@@ -6,6 +6,9 @@ import sys
 from urllib.parse import urljoin
 import copy
 
+import loggerconfig
+import logmessages
+
 from template_bundle import build_bundle_name, load_template_bundle, save_template_bundle
 from template_markers import apply_display_item_markers
 
@@ -245,7 +248,7 @@ class TemplateDesignerApp(QMainWindow):
             # Preserve the existing preview behavior for missing optional data.
             return None
         except json.JSONDecodeError:
-            print(f"エラー: JSON形式が不正です - {filepath}")
+            logmessages.error("エラー: JSON形式が不正です - {}".format(filepath))
             return None
 
     def _get_dummy_data(self):
@@ -421,14 +424,14 @@ class TemplateDesignerApp(QMainWindow):
         if self.file_io.exists(default_html_path):
             self.html_editor.setPlainText(self.file_io.read_text(default_html_path))
         else:
-            print(f"警告: デフォルトHTMLテンプレートが見つかりません: {default_html_path}")
+            logmessages.warning("デフォルトHTMLテンプレートが見つかりません: {}".format(default_html_path))
 
         # CSSファイルの初期読み込み
         if self.file_io.exists(default_css_path):
             self.current_css_path = default_css_path
             self.css_editor.setPlainText(self.file_io.read_text(default_css_path))
         else:
-            print(f"警告: デフォルトCSSファイルが見つかりません: {default_css_path}")
+            logmessages.warning("デフォルトCSSファイルが見つかりません: {}".format(default_css_path))
 
         self._do_update_preview() # 初期読み込み後にプレビューを更新
 
@@ -470,11 +473,13 @@ class TemplateDesignerApp(QMainWindow):
         try:
             settings = self.config_store.load_settings(self.get_settings())
             self.set_settings(settings)
-            print(f"設定を {config_filepath} から読み込みました。")
+            logmessages.info("設定を {} から読み込みました。".format(config_filepath))
         except json.JSONDecodeError:
-            print(f"エラー: 設定ファイル {config_filepath} のJSON形式が不正です。")
+            logmessages.error("設定ファイル {} のJSON形式が不正です。".format(config_filepath))
+            QMessageBox.warning(self, "設定読み込みエラー", "設定ファイルのJSON形式が不正です。")
         except Exception as e:
-            print(f"設定ファイルの読み込み中にエラーが発生しました: {e}")
+            logmessages.error("設定ファイルの読み込み中にエラーが発生しました: {}".format(e), exc_info=True)
+            QMessageBox.warning(self, "設定読み込みエラー", str(e))
 
     def save_settings(self):
         """現在のチェックボックスの状態を設定ファイルに保存する"""
@@ -482,9 +487,10 @@ class TemplateDesignerApp(QMainWindow):
         settings = self.get_settings()
         try:
             self.config_store.save_settings(settings)
-            print(f"設定を {config_filepath} に保存しました。")
+            logmessages.info("設定を {} に保存しました。".format(config_filepath))
         except Exception as e:
-            print(f"設定ファイルの保存中にエラーが発生しました: {e}")
+            logmessages.error("設定ファイルの保存中にエラーが発生しました: {}".format(e), exc_info=True)
+            QMessageBox.warning(self, "設定保存エラー", str(e))
 
     def load_html(self):
         """HTMLファイルを読み込みエディタに表示"""
@@ -518,6 +524,7 @@ class TemplateDesignerApp(QMainWindow):
                 bundle_path, file_io=self.file_io
             )
         except (OSError, ValueError) as error:
+            logmessages.error("テンプレートセットの読み込みに失敗しました: {}".format(error), exc_info=True)
             QMessageBox.warning(self, "読み込みエラー", str(error))
             return
         self.html_editor.setPlainText(html_content)
@@ -561,13 +568,19 @@ class TemplateDesignerApp(QMainWindow):
                 file_io=self.file_io,
             )
         except (OSError, ValueError) as error:
+            logmessages.error("テンプレートセットの保存に失敗しました: {}".format(error), exc_info=True)
             QMessageBox.critical(self, "保存エラー", str(error))
             return
         self.save_settings()
+        logmessages.info("テンプレートセットを保存しました: {}".format(saved_path))
         QMessageBox.information(self, "保存完了", "テンプレートセットを保存しました。\n{}".format(saved_path))
 
 
 if __name__ == '__main__':
+    # ログはQt GUI初期化前に準備し、起動時の診断情報も記録する。
+    loggerconfig.initialize_logging()
+    logmessages.info("PagerTemplateMaker を起動します。")
+
     # HiDPI スケーリングを有効にする
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_EnableHighDpiScaling)
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_UseHighDpiPixmaps)

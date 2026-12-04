@@ -23,3 +23,7 @@ APPTITLE = "PagerTemplateMaker"
 # a sibling directory named <APPNAME>_appdata.
 APPDATA_DIRNAME = "{}_appdata".format(APPNAME)
 APPDATA_DIRPATH = os.path.join(BASE_DIRPATH, APPDATA_DIRNAME)
+
+# Shared rotating log file stored with the application data.
+LOG_FILENAME = "{}.log".format(APPNAME)
+LOG_FILEPATH = os.path.join(APPDATA_DIRPATH, LOG_FILENAME)
