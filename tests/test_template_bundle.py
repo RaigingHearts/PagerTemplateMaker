@@ -52,6 +52,53 @@ class TemplateBundlePersistenceTests(unittest.TestCase):
             self.assertEqual(css, "p {}")
             self.assertTrue(os.path.isdir(static))
 
+    def test_refuses_output_root_reparse_point(self):
+        with tempfile.TemporaryDirectory() as root:
+            output_root = os.path.join(root, "output")
+            os.mkdir(output_root)
+            original_detector = template_bundle._is_link_or_reparse_point
+            try:
+                template_bundle._is_link_or_reparse_point = lambda path: path == output_root
+                with self.assertRaises(ValueError):
+                    save_template_bundle(output_root, "Design", "<p>html</p>", "")
+            finally:
+                template_bundle._is_link_or_reparse_point = original_detector
+
+    def test_refuses_output_root_that_is_a_file(self):
+        with tempfile.TemporaryDirectory() as root:
+            output_root = os.path.join(root, "output")
+            with open(output_root, "w", encoding="utf-8") as stream:
+                stream.write("not a directory")
+            with self.assertRaises(ValueError):
+                save_template_bundle(output_root, "Design", "<p>html</p>", "")
+
+    def test_restores_original_bundle_when_stage_rename_fails(self):
+        with tempfile.TemporaryDirectory() as root:
+            saved = save_template_bundle(root, "Design", "original", "original-css")
+            original_rename = template_bundle.os.rename
+            calls = {"count": 0}
+
+            def fail_stage_rename(source, destination):
+                calls["count"] += 1
+                if calls["count"] == 2:
+                    raise OSError("simulated stage placement failure")
+                return original_rename(source, destination)
+
+            template_bundle.os.rename = fail_stage_rename
+            try:
+                with self.assertRaises(OSError):
+                    save_template_bundle(
+                        root, "Design", "replacement", "replacement-css",
+                        overwrite=True,
+                    )
+            finally:
+                template_bundle.os.rename = original_rename
+
+            with open(os.path.join(saved, "template.html"), "r", encoding="utf-8") as stream:
+                self.assertEqual(stream.read(), "original")
+            with open(os.path.join(saved, "static", "css", "style.css"), "r", encoding="utf-8") as stream:
+                self.assertEqual(stream.read(), "original-css")
+
     def test_existing_bundle_is_preserved_without_overwrite_permission(self):
         with tempfile.TemporaryDirectory() as root:
             saved = save_template_bundle(root, "Design", "original", "original-css")
