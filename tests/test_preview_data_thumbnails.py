@@ -32,6 +32,9 @@ def test_malformed_thumbnail_metadata_does_not_break_preview(thumbnails):
     video = load_json("dummy-video-info.json")
     comments = load_json("dummy-comments.json")
     channel = load_json("dummy-channel-info.json")
+    # The fixture video already contains a bundled fallback URL. Remove it so
+    # this test verifies that malformed channel metadata does not add one.
+    video["items"][0]["snippet"].pop("channelThumbnailUrl", None)
     channel["items"][0]["snippet"]["thumbnails"] = thumbnails
 
     context = build_preview_context(video, comments, channel)
