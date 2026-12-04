@@ -44,6 +44,49 @@ class TemplateBundlePersistenceTests(unittest.TestCase):
                 self.assertEqual(stream.read(), "body { color: red; }")
             self.assertTrue(os.path.isfile(os.path.join(saved, "static", "images", "logo.svg")))
 
+    def test_save_uses_injected_file_io_for_transactional_operations(self):
+        from app_adapters import FileIOAdapter
+        from legacy_backends import StandardFileIOBackend
+
+        class RecordingBackend(StandardFileIOBackend):
+            def __init__(self):
+                self.calls = []
+
+            def write_text(self, path, content):
+                self.calls.append("write_text")
+                return super().write_text(path, content)
+
+            def make_temp_directory(self, prefix, directory):
+                self.calls.append("make_temp_directory")
+                return super().make_temp_directory(prefix, directory)
+
+            def rename(self, source, destination):
+                self.calls.append("rename")
+                return super().rename(source, destination)
+
+            def copy_file(self, source, destination):
+                self.calls.append("copy_file")
+                return super().copy_file(source, destination)
+
+        with tempfile.TemporaryDirectory() as root:
+            source_static = os.path.join(root, "source", "static")
+            os.makedirs(os.path.join(source_static, "images"))
+            with open(os.path.join(source_static, "images", "logo.svg"), "w", encoding="utf-8") as stream:
+                stream.write("<svg/>")
+            output_root = os.path.join(root, "output")
+            backend = RecordingBackend()
+            adapter = FileIOAdapter(backend)
+
+            save_template_bundle(
+                output_root, "Design", "<p>html</p>", "p {}",
+                static_source=source_static, file_io=adapter,
+            )
+
+        self.assertIn("write_text", backend.calls)
+        self.assertIn("make_temp_directory", backend.calls)
+        self.assertIn("copy_file", backend.calls)
+        self.assertIn("rename", backend.calls)
+
     def test_loads_saved_bundle_for_editor_reuse(self):
         with tempfile.TemporaryDirectory() as root:
             saved = save_template_bundle(root, "Design", "<p>html</p>", "p {}")
@@ -58,7 +101,7 @@ class TemplateBundlePersistenceTests(unittest.TestCase):
             os.mkdir(output_root)
             original_detector = template_bundle._is_link_or_reparse_point
             try:
-                template_bundle._is_link_or_reparse_point = lambda path: path == output_root
+                template_bundle._is_link_or_reparse_point = lambda path, file_io=None: path == output_root
                 with self.assertRaises(ValueError):
                     save_template_bundle(output_root, "Design", "<p>html</p>", "")
             finally:
@@ -133,7 +176,7 @@ class TemplateBundlePersistenceTests(unittest.TestCase):
             os.mkdir(source_static)
             original_detector = template_bundle._is_link_or_reparse_point
             try:
-                template_bundle._is_link_or_reparse_point = lambda path: path == source_static
+                template_bundle._is_link_or_reparse_point = lambda path, file_io=None: path == source_static
                 with self.assertRaises(ValueError):
                     save_template_bundle(root, "Design", "<p>html</p>", "", static_source=source_static)
             finally:
@@ -146,7 +189,7 @@ class TemplateBundlePersistenceTests(unittest.TestCase):
             os.makedirs(nested)
             original_detector = template_bundle._is_link_or_reparse_point
             try:
-                template_bundle._is_link_or_reparse_point = lambda path: path == nested
+                template_bundle._is_link_or_reparse_point = lambda path, file_io=None: path == nested
                 with self.assertRaises(ValueError):
                     save_template_bundle(root, "Design", "<p>html</p>", "", static_source=source_static)
             finally:

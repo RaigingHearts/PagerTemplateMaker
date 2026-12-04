@@ -5,12 +5,26 @@ This module deliberately has no GUI or application-framework dependencies.
 import json
 from pathlib import Path
 
+from app_adapters import FileIOAdapter
+from legacy_backends import StandardFileIOBackend
+
 
 VIDEO_FILE = "dummy-video-info.json"
 CHANNEL_FILE = "dummy-channel-info.json"
 COMMENTS_FILE = "dummy-comments.json"
 REQUIRED_FILES = (VIDEO_FILE, CHANNEL_FILE, COMMENTS_FILE)
 EXCLUDED_CASE_NAMES = frozenset(("real-data",))
+FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+
+
+def _is_link_or_reparse_point(path, file_io=None):
+    """Return True for links, junctions, reparse points, or unknown metadata."""
+    io = file_io or FileIOAdapter(StandardFileIOBackend())
+    try:
+        return io.is_link_or_reparse_point(path)
+    except Exception:
+        # Unknown path metadata is unsafe: never follow a path we cannot inspect.
+        return True
 
 
 class _CaseValidationError(Exception):
@@ -30,11 +44,6 @@ def _required_text(mapping, key, label, allow_empty=False):
         _require(bool(value.strip()),
                  "{} must be a non-empty string".format(label))
     return value
-
-
-def _read_json(path):
-    with path.open("r", encoding="utf-8") as stream:
-        return json.load(stream)
 
 
 def _validate_video(data):
@@ -127,10 +136,18 @@ def _validate_comments(data, expected_video_id, expected_channel_id):
                         expected_video_id, expected_channel_id, parent_id)
 
 
-def _validate_case(case_dir, json_loader):
+def _validate_case(case_dir, json_loader, file_io):
     paths = {name: case_dir / name for name in REQUIRED_FILES}
     for name, path in paths.items():
-        if not path.is_file():
+        # Check existence first so a missing file is reported as missing rather
+        # than being mistaken for an uninspectable link (lstat raises ENOENT).
+        if not file_io.exists(path):
+            raise _CaseValidationError("required file is missing: {}".format(name))
+        if _is_link_or_reparse_point(path, file_io):
+            raise _CaseValidationError(
+                "required file is a link or reparse point, or could not be inspected: {}".format(name)
+            )
+        if not file_io.is_file(path):
             raise _CaseValidationError("required file is missing: {}".format(name))
 
     try:
@@ -147,35 +164,45 @@ def _validate_case(case_dir, json_loader):
             "comments": comments_data}
 
 
-def detect_dev_cases(dev_root, json_loader=None, include_data=False):
+def detect_dev_cases(dev_root, json_loader=None, include_data=False, file_io=None):
     """Return valid and invalid direct-child cases under dev_root.
 
     The result has valid_cases (Path objects), invalid_cases (diagnostic
-    dictionaries), and errors (root-level diagnostics). The optional loader
-    receives a Path and returns decoded JSON data, which keeps file access
-    replaceable in tests and future integrations.
+    dictionaries), and errors (root-level diagnostics). Generic filesystem
+    operations and JSON reads use the injected FileIO adapter. The optional
+    json_loader remains for compatibility with existing callers and tests.
     """
     root = Path(dev_root)
-    loader = json_loader or _read_json
+    io = file_io or FileIOAdapter(StandardFileIOBackend())
+    loader = json_loader or io.read_json
     result = {"valid_cases": [], "invalid_cases": [], "errors": []}
     if include_data:
         result["case_data"] = {}
-    if not root.is_dir():
+    if _is_link_or_reparse_point(root, io):
+        result["errors"].append(
+            "dev root is a link or reparse point, or could not be inspected: {}".format(root)
+        )
+        return result
+    if not io.is_dir(root):
         result["errors"].append("dev root does not exist or is not a directory: {}".format(root))
         return result
 
     try:
-        case_dirs = sorted((entry for entry in root.iterdir() if entry.is_dir()),
-                           key=lambda entry: entry.name.lower())
+        case_dirs = sorted(
+            (root / name for name in io.list_directory(root)
+             if not _is_link_or_reparse_point(root / name, io)
+             and io.is_dir(root / name)),
+            key=lambda entry: entry.name.lower(),
+        )
     except OSError as error:
         result["errors"].append("dev root could not be listed: {}".format(error))
         return result
 
     for case_dir in case_dirs:
-        if case_dir.name in EXCLUDED_CASE_NAMES:
+        if case_dir.name.casefold() in EXCLUDED_CASE_NAMES:
             continue
         try:
-            case_data = _validate_case(case_dir, loader)
+            case_data = _validate_case(case_dir, loader, io)
         except _CaseValidationError as error:
             result["invalid_cases"].append({
                 "name": case_dir.name,

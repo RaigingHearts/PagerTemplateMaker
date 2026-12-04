@@ -4,6 +4,7 @@ import os
 import re
 import sys
 from urllib.parse import urljoin
+import copy
 
 from template_bundle import build_bundle_name, load_template_bundle, save_template_bundle
 from template_markers import apply_display_item_markers
@@ -12,11 +13,14 @@ from jinja2 import (Environment, FileSystemLoader,  # Templateをインポート
                     Template)
 from PyQt5.QtCore import Qt, QTimer, QUrl
 from PyQt5.QtWebEngineWidgets import QWebEngineView
-from PyQt5.QtWidgets import (QApplication, QCheckBox, QFileDialog, QGroupBox,
+from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QGroupBox,
                              QHBoxLayout, QInputDialog, QMainWindow, QMessageBox, QPushButton,
                              QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
-from preview_data import build_preview_context
+from preview_data import build_preview_context, load_preview_case
+from dev_case_detector import detect_dev_cases
+from app_adapters import FileIOAdapter, ConfigStoreAdapter
+from legacy_backends import StandardFileIOBackend, LegacyConfigStoreBackend
 
 
 def preview_root_for_css(static_source):
@@ -64,8 +68,12 @@ def _rewrite_css_asset_urls(css_content, css_base_url):
 
 
 class TemplateDesignerApp(QMainWindow):
-    def __init__(self):
+    def __init__(self, file_io=None, config_store=None):
         super().__init__()
+        self.file_io = file_io or FileIOAdapter(StandardFileIOBackend())
+        config_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
+        config_backend = LegacyConfigStoreBackend(self.file_io, config_filepath)
+        self.config_store = config_store or ConfigStoreAdapter(config_backend)
         self.setWindowTitle("コメントテンプレートデザイナ")
         self.setGeometry(100, 100, 1200, 800) # ウィンドウサイズを設定
 
@@ -177,6 +185,25 @@ class TemplateDesignerApp(QMainWindow):
         self.checkbox_reply_text.stateChanged.connect(self.update_preview)
         self.checkbox_reply_meta.stateChanged.connect(self.update_preview)
 
+        # 開発用RAWプレビューケース選択（通常プレビューとは独立した一時状態）
+        self.dev_case_group = QGroupBox("開発用プレビューケース")
+        self.dev_case_layout = QVBoxLayout()
+        self.dev_case_group.setLayout(self.dev_case_layout)
+        self.dev_case_selector = QComboBox()
+        self.dev_case_selector.addItem("通常プレビュー", None)
+        self.dev_case_selector.currentIndexChanged.connect(self.update_preview)
+        self.dev_case_layout.addWidget(self.dev_case_selector)
+
+        self.dev_case_buttons_layout = QHBoxLayout()
+        self.refresh_dev_cases_button = QPushButton("ケース再検出")
+        self.refresh_dev_cases_button.clicked.connect(self.refresh_dev_cases)
+        self.dev_case_buttons_layout.addWidget(self.refresh_dev_cases_button)
+        self.show_dev_case_results_button = QPushButton("検出結果")
+        self.show_dev_case_results_button.clicked.connect(self.show_dev_case_results)
+        self.dev_case_buttons_layout.addWidget(self.show_dev_case_results_button)
+        self.dev_case_layout.addLayout(self.dev_case_buttons_layout)
+        self.settings_layout.addWidget(self.dev_case_group)
+
         self.settings_layout.addStretch(1) # 残りのスペースを埋める
 
         # --- 右側のプレビュー部分 ---
@@ -192,6 +219,11 @@ class TemplateDesignerApp(QMainWindow):
 
         self.current_static_source = None
         self.current_css_path = None
+        self.dev_case_result = {"valid_cases": [], "invalid_cases": [], "errors": [], "case_data": {}}
+        self.dev_case_root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dev")
+
+        # 開発用ケースは起動時に検出する。選択状態は保存せず毎回通常プレビューから開始。
+        self.refresh_dev_cases()
 
         # 初期コンテンツの読み込み
         self.load_initial_content()
@@ -208,10 +240,9 @@ class TemplateDesignerApp(QMainWindow):
         指定されたJSONファイルからデータを読み込みます。
         """
         try:
-            with open(filepath, 'r', encoding='utf-8') as f:
-                return json.load(f)
+            return self.file_io.read_json(filepath)
         except FileNotFoundError:
-            # print(f"エラー: ファイルが見つかりません - {filepath}") # 警告を減らすためコメントアウト
+            # Preserve the existing preview behavior for missing optional data.
             return None
         except json.JSONDecodeError:
             print(f"エラー: JSON形式が不正です - {filepath}")
@@ -241,6 +272,65 @@ class TemplateDesignerApp(QMainWindow):
                 'channel': channel_path,
             },
         )
+
+    def refresh_dev_cases(self):
+        """再検出して有効ケースだけを選択肢へ反映する。"""
+        previous_case = self.dev_case_selector.currentData()
+        result = detect_dev_cases(
+            self.dev_case_root, include_data=True, file_io=self.file_io
+        )
+        self.dev_case_result = result
+
+        self.dev_case_selector.blockSignals(True)
+        self.dev_case_selector.clear()
+        self.dev_case_selector.addItem("通常プレビュー", None)
+        for case_path in result["valid_cases"]:
+            self.dev_case_selector.addItem(case_path.name, case_path.name)
+
+        restored_index = self.dev_case_selector.findData(previous_case)
+        self.dev_case_selector.setCurrentIndex(
+            restored_index if restored_index >= 0 else 0
+        )
+        self.dev_case_selector.blockSignals(False)
+        self.update_preview()
+
+    def show_dev_case_results(self):
+        """有効・無効ケースと検出エラーを診断ダイアログに表示する。"""
+        result = self.dev_case_result
+        lines = []
+        valid_names = [path.name for path in result["valid_cases"]]
+        lines.append("有効ケース: {}".format(
+            "、".join(valid_names) if valid_names else "なし"
+        ))
+        if result["invalid_cases"]:
+            lines.append("")
+            lines.append("無効ケース:")
+            for case in result["invalid_cases"]:
+                lines.append("- {}: {}".format(
+                    case["name"], " / ".join(case["errors"])
+                ))
+        if result["errors"]:
+            lines.append("")
+            lines.append("検出エラー:")
+            lines.extend("- {}".format(error) for error in result["errors"])
+        if not result["invalid_cases"] and not result["errors"]:
+            lines.append("")
+            lines.append("無効ケース・検出エラーはありません。")
+        QMessageBox.information(
+            self, "開発用プレビューケースの検出結果", "\n".join(lines)
+        )
+
+    def _get_preview_data(self):
+        """選択中ケース、または固定デフォルトのプレビュー用データを返す。"""
+        case_name = self.dev_case_selector.currentData()
+        if case_name is None:
+            return self._get_dummy_data()
+        case_data = self.dev_case_result.get("case_data", {}).get(case_name)
+        if case_data is None:
+            # 再検出との競合や不整合時は通常プレビューへ安全にフォールバック。
+            return self._get_dummy_data()
+        # build_preview_context は一部フィールドを正規化するため、検出結果を複製して渡す。
+        return load_preview_case(copy.deepcopy(case_data))
 
     def _apply_toggle_markers(self, html_string):
         """チェックボックスの状態に応じて項目別HTMLブロックを確定する。"""
@@ -274,7 +364,7 @@ class TemplateDesignerApp(QMainWindow):
             return f"static/{path}"
         env.globals['static_url'] = static_url
 
-        dummy_data = self._get_dummy_data()
+        dummy_data = self._get_preview_data()
         rendered_html_for_preview = template.render(
             video=dummy_data['video'],
             comments=dummy_data['comments']
@@ -328,17 +418,15 @@ class TemplateDesignerApp(QMainWindow):
         default_css_path = os.path.join(base_dir, 'default', 'style.css')
 
         # HTMLテンプレートの初期読み込み
-        if os.path.exists(default_html_path):
-            with open(default_html_path, 'r', encoding='utf-8') as f:
-                self.html_editor.setPlainText(f.read())
+        if self.file_io.exists(default_html_path):
+            self.html_editor.setPlainText(self.file_io.read_text(default_html_path))
         else:
             print(f"警告: デフォルトHTMLテンプレートが見つかりません: {default_html_path}")
 
         # CSSファイルの初期読み込み
-        if os.path.exists(default_css_path):
+        if self.file_io.exists(default_css_path):
             self.current_css_path = default_css_path
-            with open(default_css_path, 'r', encoding='utf-8') as f:
-                self.css_editor.setPlainText(f.read())
+            self.css_editor.setPlainText(self.file_io.read_text(default_css_path))
         else:
             print(f"警告: デフォルトCSSファイルが見つかりません: {default_css_path}")
 
@@ -379,27 +467,21 @@ class TemplateDesignerApp(QMainWindow):
     def load_settings(self):
         """設定ファイルからチェックボックスの状態を読み込む"""
         config_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
-        if os.path.exists(config_filepath):
-            try:
-                with open(config_filepath, 'r', encoding='utf-8') as f:
-                    settings = json.load(f)
-                    self.set_settings(settings)
-                    print(f"設定を {config_filepath} から読み込みました。")
-            except json.JSONDecodeError:
-                print(f"エラー: 設定ファイル {config_filepath} のJSON形式が不正です。")
-            except Exception as e:
-                print(f"設定ファイルの読み込み中にエラーが発生しました: {e}")
-        else:
-            # ファイルが存在しない場合は、全てのチェックボックスをデフォルトでオンにする
-            self.set_settings(self.get_settings()) # get_settingsは全てTrueを返すので、これで初期化される
+        try:
+            settings = self.config_store.load_settings(self.get_settings())
+            self.set_settings(settings)
+            print(f"設定を {config_filepath} から読み込みました。")
+        except json.JSONDecodeError:
+            print(f"エラー: 設定ファイル {config_filepath} のJSON形式が不正です。")
+        except Exception as e:
+            print(f"設定ファイルの読み込み中にエラーが発生しました: {e}")
 
     def save_settings(self):
         """現在のチェックボックスの状態を設定ファイルに保存する"""
         config_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
         settings = self.get_settings()
         try:
-            with open(config_filepath, 'w', encoding='utf-8') as f:
-                json.dump(settings, f, indent=4, ensure_ascii=False) # ensure_ascii=False で日本語もそのまま保存
+            self.config_store.save_settings(settings)
             print(f"設定を {config_filepath} に保存しました。")
         except Exception as e:
             print(f"設定ファイルの保存中にエラーが発生しました: {e}")
@@ -409,8 +491,7 @@ class TemplateDesignerApp(QMainWindow):
         initial_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'default')
         filepath, _ = QFileDialog.getOpenFileName(self, "HTMLファイルを読み込む", initial_dir, "HTML Files (*.html);;All Files (*)")
         if filepath:
-            with open(filepath, 'r', encoding='utf-8') as stream:
-                self.html_editor.setPlainText(stream.read())
+            self.html_editor.setPlainText(self.file_io.read_text(filepath))
             self.current_static_source = None
             self.current_css_path = None
             self._do_update_preview()
@@ -420,21 +501,22 @@ class TemplateDesignerApp(QMainWindow):
         initial_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'default')
         filepath, _ = QFileDialog.getOpenFileName(self, "CSSファイルを読み込む", initial_dir, "CSS Files (*.css);;All Files (*)")
         if filepath:
-            with open(filepath, 'r', encoding='utf-8') as stream:
-                self.css_editor.setPlainText(stream.read())
+            self.css_editor.setPlainText(self.file_io.read_text(filepath))
             self.current_css_path = filepath
             self._do_update_preview()
 
     def load_template_bundle_dialog(self):
         """既存テンプレートセットのHTML/CSSとstatic資産を読み込む。"""
         initial_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'custom_template_output')
-        if not os.path.isdir(initial_dir):
+        if not self.file_io.is_dir(initial_dir):
             initial_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'default')
         bundle_path = QFileDialog.getExistingDirectory(self, "テンプレートセットを選択", initial_dir)
         if not bundle_path:
             return
         try:
-            html_content, css_content, static_source = load_template_bundle(bundle_path)
+            html_content, css_content, static_source = load_template_bundle(
+                bundle_path, file_io=self.file_io
+            )
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, "読み込みエラー", str(error))
             return
@@ -461,7 +543,7 @@ class TemplateDesignerApp(QMainWindow):
             return
         target = os.path.join(output_root, bundle_name)
         overwrite = False
-        if os.path.exists(target):
+        if self.file_io.exists(target):
             answer = QMessageBox.question(
                 self, "上書き確認", "同名のテンプレートセットが存在します。置き換えますか？",
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No
@@ -476,6 +558,7 @@ class TemplateDesignerApp(QMainWindow):
                 self.css_editor.toPlainText(),
                 static_source=self.current_static_source,
                 overwrite=overwrite,
+                file_io=self.file_io,
             )
         except (OSError, ValueError) as error:
             QMessageBox.critical(self, "保存エラー", str(error))
