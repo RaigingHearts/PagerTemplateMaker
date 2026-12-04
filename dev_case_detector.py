@@ -20,7 +20,11 @@ FILE_ATTRIBUTE_REPARSE_POINT = 0x400
 def _is_link_or_reparse_point(path, file_io=None):
     """Return True for links, junctions, reparse points, or unknown metadata."""
     io = file_io or FileIOAdapter(StandardFileIOBackend())
-    return io.is_link_or_reparse_point(path)
+    try:
+        return io.is_link_or_reparse_point(path)
+    except Exception:
+        # Unknown path metadata is unsafe: never follow a path we cannot inspect.
+        return True
 
 
 class _CaseValidationError(Exception):
@@ -135,6 +139,10 @@ def _validate_comments(data, expected_video_id, expected_channel_id):
 def _validate_case(case_dir, json_loader, file_io):
     paths = {name: case_dir / name for name in REQUIRED_FILES}
     for name, path in paths.items():
+        if _is_link_or_reparse_point(path, file_io):
+            raise _CaseValidationError(
+                "required file is a link or reparse point, or could not be inspected: {}".format(name)
+            )
         if not file_io.is_file(path):
             raise _CaseValidationError("required file is missing: {}".format(name))
 
@@ -166,6 +174,11 @@ def detect_dev_cases(dev_root, json_loader=None, include_data=False, file_io=Non
     result = {"valid_cases": [], "invalid_cases": [], "errors": []}
     if include_data:
         result["case_data"] = {}
+    if _is_link_or_reparse_point(root, io):
+        result["errors"].append(
+            "dev root is a link or reparse point, or could not be inspected: {}".format(root)
+        )
+        return result
     if not io.is_dir(root):
         result["errors"].append("dev root does not exist or is not a directory: {}".format(root))
         return result
