@@ -58,7 +58,7 @@ def patch_web_view(monkeypatch):
 def test_default_gui_adapter_stack_round_trips_legacy_flat_config(
     qtbot, monkeypatch, tmp_path
 ):
-    """The real default adapters persist settings in the existing flat JSON form."""
+    """The default stack keeps developer defaults read-only and saves user settings separately."""
     patch_web_view(monkeypatch)
     source_root = appconfig.BASE_DIRPATH
     source_default = os.path.join(source_root, "default")
