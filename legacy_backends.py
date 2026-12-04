@@ -29,6 +29,29 @@ class StandardFileIOBackend:
         with open(path, "w", encoding="utf-8") as file:
             json.dump(data, file, indent=4, ensure_ascii=False)
 
+    def write_json_atomic(self, path, data):
+        """Write JSON to a sibling temporary file, then atomically replace."""
+        directory = os.path.dirname(os.path.abspath(path))
+        descriptor, temporary_path = tempfile.mkstemp(
+            prefix=os.path.basename(path) + ".", suffix=".tmp", dir=directory
+        )
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+                json.dump(data, file, indent=4, ensure_ascii=False)
+                file.flush()
+                os.fsync(file.fileno())
+            os.replace(temporary_path, path)
+        except Exception:
+            try:
+                os.close(descriptor)
+            except OSError:
+                pass
+            try:
+                os.remove(temporary_path)
+            except OSError:
+                pass
+            raise
+
     def exists(self, path):
         return os.path.exists(path)
 
