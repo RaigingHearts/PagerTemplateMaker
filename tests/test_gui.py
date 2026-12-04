@@ -2,6 +2,7 @@
 
 import os
 
+import appconfig
 import main
 from template_bundle import save_template_bundle
 
@@ -169,3 +170,38 @@ def test_preview_preserves_javascript_and_resolves_css_relative_assets(
     assert expected_import_url in window.web_view.last_html
     assert '<script src="static/js/script.js"></script>' in window.web_view.last_html
     assert "<script></script>" not in window.web_view.last_html
+
+
+
+def test_checkbox_settings_are_saved_when_window_closes(qtbot, monkeypatch, tmp_path):
+    source_root = appconfig.BASE_DIRPATH
+    os.makedirs(str(tmp_path / "default"))
+    for filename in ("pager-template.html", "style.css"):
+        source = os.path.join(source_root, "default", filename)
+        with open(source, "r", encoding="utf-8") as stream:
+            content = stream.read()
+        with open(str(tmp_path / "default" / filename), "w", encoding="utf-8") as stream:
+            stream.write(content)
+    with open(os.path.join(source_root, "config.json"), "r", encoding="utf-8") as stream:
+        defaults = stream.read()
+    with open(str(tmp_path / "config.json"), "w", encoding="utf-8") as stream:
+        stream.write(defaults)
+
+    monkeypatch.setattr(main, "__file__", str(tmp_path / "main.py"))
+    monkeypatch.setattr(appconfig, "BASE_DIRPATH", str(tmp_path))
+    monkeypatch.setattr(
+        appconfig, "APPDATA_DIRPATH",
+        str(tmp_path / "PagerTemplateMaker_appdata"),
+    )
+    window = make_window(qtbot, monkeypatch)
+    window.checkbox_video_description.setChecked(False)
+
+    window.close()
+
+    settings_path = (
+        tmp_path / "PagerTemplateMaker_appdata" / "settings.json"
+    )
+    with open(str(settings_path), "r", encoding="utf-8") as stream:
+        saved = __import__("json").load(stream)
+    assert saved["video_description"] is False
+    assert __import__("json").load(open(str(tmp_path / "config.json"), "r", encoding="utf-8"))["video_description"] is True
