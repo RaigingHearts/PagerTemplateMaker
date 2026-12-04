@@ -1,5 +1,6 @@
 """Qt widget-level regression tests for the template designer GUI."""
 
+import json
 import os
 
 import appconfig
@@ -202,6 +203,7 @@ def test_checkbox_settings_are_saved_when_window_closes(qtbot, monkeypatch, tmp_
         tmp_path / "PagerTemplateMaker_appdata" / "settings.json"
     )
     with open(str(settings_path), "r", encoding="utf-8") as stream:
-        saved = __import__("json").load(stream)
+        saved = json.load(stream)
     assert saved["video_description"] is False
-    assert __import__("json").load(open(str(tmp_path / "config.json"), "r", encoding="utf-8"))["video_description"] is True
+    with open(str(tmp_path / "config.json"), "r", encoding="utf-8") as stream:
+        assert json.load(stream)["video_description"] is True
