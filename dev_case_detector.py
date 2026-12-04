@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 from app_adapters import FileIOAdapter
-from json_reader import read_json_file
 from legacy_backends import StandardFileIOBackend
 
 
