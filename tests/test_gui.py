@@ -138,12 +138,15 @@ def test_preview_preserves_javascript_and_resolves_css_relative_assets(
         "AssetPreview",
         '<link rel="stylesheet" href="{{ static_url(\'css/style.css\') }}">'
         '<script src="{{ static_url(\'js/script.js\') }}"></script>',
-        "body { background-image: url('../images/logo.svg'); }",
+        "body { background-image: url('../images/logo.svg'); } @import 'extra.css';",
     )
     images = os.path.join(bundle, "static", "images")
     scripts = os.path.join(bundle, "static", "js")
+    css_dir = os.path.join(bundle, "static", "css")
     os.makedirs(images)
     os.makedirs(scripts)
+    with open(os.path.join(css_dir, "extra.css"), "w", encoding="utf-8") as stream:
+        stream.write("body { color: navy; }")
     with open(os.path.join(images, "logo.svg"), "w", encoding="utf-8") as stream:
         stream.write("<svg/>")
     with open(os.path.join(scripts, "script.js"), "w", encoding="utf-8") as stream:
@@ -159,6 +162,10 @@ def test_preview_preserves_javascript_and_resolves_css_relative_assets(
     expected_image_url = main.QUrl.fromLocalFile(
         os.path.join(images, "logo.svg")
     ).toString()
+    expected_import_url = main.QUrl.fromLocalFile(
+        os.path.join(css_dir, "extra.css")
+    ).toString()
     assert expected_image_url in window.web_view.last_html
+    assert expected_import_url in window.web_view.last_html
     assert '<script src="static/js/script.js"></script>' in window.web_view.last_html
     assert "<script></script>" not in window.web_view.last_html
