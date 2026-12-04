@@ -139,6 +139,10 @@ def _validate_comments(data, expected_video_id, expected_channel_id):
 def _validate_case(case_dir, json_loader, file_io):
     paths = {name: case_dir / name for name in REQUIRED_FILES}
     for name, path in paths.items():
+        # Check existence first so a missing file is reported as missing rather
+        # than being mistaken for an uninspectable link (lstat raises ENOENT).
+        if not file_io.exists(path):
+            raise _CaseValidationError("required file is missing: {}".format(name))
         if _is_link_or_reparse_point(path, file_io):
             raise _CaseValidationError(
                 "required file is a link or reparse point, or could not be inspected: {}".format(name)
