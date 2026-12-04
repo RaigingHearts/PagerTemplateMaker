@@ -6,6 +6,18 @@ import os
 import appconfig
 import loggerconfig
 import logmessages
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def reset_logger_after_test():
+    yield
+    logger = logging.getLogger(appconfig.APPNAME)
+    for handler in list(logger.handlers):
+        logger.removeHandler(handler)
+        handler.close()
+    if hasattr(logger, loggerconfig._LOGGER_MARKER):
+        delattr(logger, loggerconfig._LOGGER_MARKER)
 
 
 def _reset_application_logger():
