@@ -18,6 +18,8 @@ from PyQt5.QtWidgets import (QApplication, QCheckBox, QFileDialog, QGroupBox,
 
 from preview_data import build_preview_context
 from json_reader import read_json_file
+from app_adapters import FileIOAdapter, ConfigStoreAdapter
+from legacy_backends import StandardFileIOBackend, LegacyConfigStoreBackend
 
 
 def preview_root_for_css(static_source):
@@ -65,8 +67,12 @@ def _rewrite_css_asset_urls(css_content, css_base_url):
 
 
 class TemplateDesignerApp(QMainWindow):
-    def __init__(self):
+    def __init__(self, file_io=None, config_store=None):
         super().__init__()
+        self.file_io = file_io or FileIOAdapter(StandardFileIOBackend())
+        config_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
+        config_backend = LegacyConfigStoreBackend(self.file_io, config_filepath)
+        self.config_store = config_store or ConfigStoreAdapter(config_backend)
         self.setWindowTitle("コメントテンプレートデザイナ")
         self.setGeometry(100, 100, 1200, 800) # ウィンドウサイズを設定
 
@@ -328,17 +334,15 @@ class TemplateDesignerApp(QMainWindow):
         default_css_path = os.path.join(base_dir, 'default', 'style.css')
 
         # HTMLテンプレートの初期読み込み
-        if os.path.exists(default_html_path):
-            with open(default_html_path, 'r', encoding='utf-8') as f:
-                self.html_editor.setPlainText(f.read())
+        if self.file_io.exists(default_html_path):
+            self.html_editor.setPlainText(self.file_io.read_text(default_html_path))
         else:
             print(f"警告: デフォルトHTMLテンプレートが見つかりません: {default_html_path}")
 
         # CSSファイルの初期読み込み
-        if os.path.exists(default_css_path):
+        if self.file_io.exists(default_css_path):
             self.current_css_path = default_css_path
-            with open(default_css_path, 'r', encoding='utf-8') as f:
-                self.css_editor.setPlainText(f.read())
+            self.css_editor.setPlainText(self.file_io.read_text(default_css_path))
         else:
             print(f"警告: デフォルトCSSファイルが見つかりません: {default_css_path}")
 
@@ -379,27 +383,21 @@ class TemplateDesignerApp(QMainWindow):
     def load_settings(self):
         """設定ファイルからチェックボックスの状態を読み込む"""
         config_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
-        if os.path.exists(config_filepath):
-            try:
-                with open(config_filepath, 'r', encoding='utf-8') as f:
-                    settings = json.load(f)
-                    self.set_settings(settings)
-                    print(f"設定を {config_filepath} から読み込みました。")
-            except json.JSONDecodeError:
-                print(f"エラー: 設定ファイル {config_filepath} のJSON形式が不正です。")
-            except Exception as e:
-                print(f"設定ファイルの読み込み中にエラーが発生しました: {e}")
-        else:
-            # ファイルが存在しない場合は、全てのチェックボックスをデフォルトでオンにする
-            self.set_settings(self.get_settings()) # get_settingsは全てTrueを返すので、これで初期化される
+        try:
+            settings = self.config_store.load_settings(self.get_settings())
+            self.set_settings(settings)
+            print(f"設定を {config_filepath} から読み込みました。")
+        except json.JSONDecodeError:
+            print(f"エラー: 設定ファイル {config_filepath} のJSON形式が不正です。")
+        except Exception as e:
+            print(f"設定ファイルの読み込み中にエラーが発生しました: {e}")
 
     def save_settings(self):
         """現在のチェックボックスの状態を設定ファイルに保存する"""
         config_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
         settings = self.get_settings()
         try:
-            with open(config_filepath, 'w', encoding='utf-8') as f:
-                json.dump(settings, f, indent=4, ensure_ascii=False) # ensure_ascii=False で日本語もそのまま保存
+            self.config_store.save_settings(settings)
             print(f"設定を {config_filepath} に保存しました。")
         except Exception as e:
             print(f"設定ファイルの保存中にエラーが発生しました: {e}")
@@ -409,8 +407,7 @@ class TemplateDesignerApp(QMainWindow):
         initial_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'default')
         filepath, _ = QFileDialog.getOpenFileName(self, "HTMLファイルを読み込む", initial_dir, "HTML Files (*.html);;All Files (*)")
         if filepath:
-            with open(filepath, 'r', encoding='utf-8') as stream:
-                self.html_editor.setPlainText(stream.read())
+            self.html_editor.setPlainText(self.file_io.read_text(filepath))
             self.current_static_source = None
             self.current_css_path = None
             self._do_update_preview()
@@ -420,8 +417,7 @@ class TemplateDesignerApp(QMainWindow):
         initial_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'default')
         filepath, _ = QFileDialog.getOpenFileName(self, "CSSファイルを読み込む", initial_dir, "CSS Files (*.css);;All Files (*)")
         if filepath:
-            with open(filepath, 'r', encoding='utf-8') as stream:
-                self.css_editor.setPlainText(stream.read())
+            self.css_editor.setPlainText(self.file_io.read_text(filepath))
             self.current_css_path = filepath
             self._do_update_preview()
 
