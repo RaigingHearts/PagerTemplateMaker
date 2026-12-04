@@ -44,14 +44,14 @@ class LegacyConfigStoreBackendTests(unittest.TestCase):
         defaults = {"feature": False}
         self.assertIs(self.store.load_settings("template_designer", defaults), defaults)
 
-    def test_loads_and_saves_existing_flat_config(self):
+    def test_loads_existing_flat_config_but_refuses_runtime_writes(self):
         settings = {"video_title": True, "comment_text": False}
         self.file_io.write_json(self.path, settings)
         self.assertEqual(self.store.load_settings("template_designer", {}), settings)
 
-        updated = {"video_title": False, "comment_text": True}
-        self.store.save_settings("template_designer", updated)
-        self.assertEqual(self.file_io.read_json(self.path), updated)
+        with self.assertRaises(RuntimeError):
+            self.store.save_settings("template_designer", {"video_title": False})
+        self.assertEqual(self.file_io.read_json(self.path), settings)
 
     def test_legacy_config_remains_flat_not_namespace_wrapped(self):
         settings = {"reply_text": True}
@@ -61,14 +61,16 @@ class LegacyConfigStoreBackendTests(unittest.TestCase):
         self.assertEqual(parsed, settings)
         self.assertNotIn("template_designer", parsed)
 
-    def test_adapter_stack_preserves_existing_config_contract(self):
+    def test_adapter_stack_can_read_developer_defaults(self):
         file_io_adapter = FileIOAdapter(self.file_io)
         backend = LegacyConfigStoreBackend(file_io_adapter, self.path)
         config_adapter = ConfigStoreAdapter(backend)
         settings = {"channel_icon": True, "comment_meta": False}
+        self.file_io.write_json(self.path, settings)
 
-        config_adapter.save_settings(settings)
         self.assertEqual(config_adapter.load_settings({}), settings)
+        with self.assertRaises(RuntimeError):
+            config_adapter.save_settings({"channel_icon": False})
 
 
 if __name__ == "__main__":
