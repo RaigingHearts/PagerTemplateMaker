@@ -60,6 +60,8 @@ def test_default_gui_adapter_stack_round_trips_legacy_flat_config(
 ):
     """The default stack keeps developer defaults read-only and saves user settings separately."""
     patch_web_view(monkeypatch)
+    for level in ("debug", "info", "warning", "error", "critical"):
+        monkeypatch.setattr(main.logmessages, level, lambda *args, **kwargs: None)
     source_root = appconfig.BASE_DIRPATH
     source_default = os.path.join(source_root, "default")
     shutil.copytree(source_default, str(tmp_path / "default"))
