@@ -17,7 +17,7 @@ _CONSOLE_FORMAT = "%(levelname)s - %(message)s"
 
 def _available_console_stream():
     """Return a usable standard stream, or None for windowed/frozen launches."""
-    for stream in (sys.stderr, sys.__stderr__, sys.stdout, sys.__stdout__):
+    for stream in (sys.__stderr__, sys.__stdout__, sys.stderr, sys.stdout):
         if stream is not None and not getattr(stream, "closed", False):
             return stream
     return None
