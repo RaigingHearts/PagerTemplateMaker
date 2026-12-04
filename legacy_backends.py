@@ -6,6 +6,8 @@ separate common-foundation reference repository.
 """
 import json
 import os
+import shutil
+import tempfile
 
 
 class StandardFileIOBackend:
@@ -16,7 +18,7 @@ class StandardFileIOBackend:
             return file.read()
 
     def write_text(self, path, content):
-        with open(path, "w", encoding="utf-8") as file:
+        with open(path, "w", encoding="utf-8", newline="") as file:
             file.write(content)
 
     def read_json(self, path):
@@ -41,6 +43,37 @@ class StandardFileIOBackend:
 
     def ensure_directory(self, path):
         os.makedirs(path, exist_ok=True)
+
+    def lexists(self, path):
+        return os.path.lexists(path)
+
+    def is_link_or_reparse_point(self, path):
+        if os.path.islink(path):
+            return True
+        try:
+            attributes = getattr(os.lstat(path), "st_file_attributes", 0)
+        except OSError:
+            # Refuse writes when the path cannot be inspected safely.
+            return True
+        return bool(attributes & 0x400)
+
+    def make_temp_directory(self, prefix, directory):
+        return tempfile.mkdtemp(prefix=prefix, dir=directory)
+
+    def remove_directory(self, path):
+        os.rmdir(path)
+
+    def walk_directory(self, path, topdown=True, followlinks=False):
+        return os.walk(path, topdown=topdown, followlinks=followlinks)
+
+    def copy_file(self, source, destination):
+        shutil.copy2(source, destination)
+
+    def rename(self, source, destination):
+        os.rename(source, destination)
+
+    def remove_tree(self, path):
+        shutil.rmtree(path)
 
 
 class LegacyConfigStoreBackend:
