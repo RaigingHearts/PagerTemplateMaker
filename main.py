@@ -559,6 +559,7 @@ class TemplateDesignerApp(QMainWindow):
                 self.css_editor.toPlainText(),
                 static_source=self.current_static_source,
                 overwrite=overwrite,
+                file_io=self.file_io,
             )
         except (OSError, ValueError) as error:
             QMessageBox.critical(self, "保存エラー", str(error))
