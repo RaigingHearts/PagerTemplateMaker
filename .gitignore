@@ -1,6 +1,53 @@
+# Byte-compiled / optimized / DLL files
 __pycache__/
+*.pyc
+*.pyd
+*.pyo
+*.dll
 *.py[cod]
+
+# Git
+.git/
+
+# Virtual environment
+venv/
+env/
+.env/
 .venv/
+
+# tox testvenv
+.tox/
+
+# Editor files
+# VS Codeのワークスペース設定
+.vscode/
+
+# PyCharmなど他のIDEの設定
+.idea/
+
+# Build artifacts
+build/
+# PyInstallerの出力ディレクトリなど
+dist/
+# PyInstallerのSPECファイル
+# *.spec
+
+# Pytest
+.pytest_cache/
+# コンソール出力ログテキスト
+pytest_log_*.txt
+
+# application template
+# YoutubeRAW取得JSONファイルの開発者用データ格納
 dev/real-data/
-example.html
-example.css
+# アプリケーションの設定用ファイル
+*settings.json
+*config.json
+# アプリケーションのログ出力ファイル
+*.log
+# アプリケーションが取得したデータ群など
+rawdata/
+
+# documents
+# テキストエディタの自動バックアップ
+*.BAK*
