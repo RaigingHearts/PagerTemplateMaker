@@ -494,7 +494,7 @@ class TemplateDesignerApp(QMainWindow):
                     ),
                 )
         except json.JSONDecodeError:
-            logmessages.error("設定ファイル {} のJSON形式が不正です。".format(config_filepath))
+            logmessages.error("ユーザー設定 {} のJSON形式が不正です。".format(user_settings_filepath))
             QMessageBox.warning(self, "設定読み込みエラー", "設定ファイルのJSON形式が不正です。")
         except Exception as e:
             logmessages.error("設定ファイルの読み込み中にエラーが発生しました: {}".format(e), exc_info=True)
