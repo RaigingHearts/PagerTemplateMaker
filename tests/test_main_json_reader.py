@@ -31,14 +31,22 @@ def test_load_json_data_returns_none_for_missing_file(monkeypatch):
     assert main.TemplateDesignerApp.load_json_data(app, "missing.json") is None
 
 
-def test_load_json_data_returns_none_for_invalid_json(monkeypatch, capsys):
+def test_load_json_data_returns_none_for_invalid_json(monkeypatch):
     def invalid_json(path):
         raise json.JSONDecodeError("invalid", "{", 0)
 
+    logged_messages = []
+    monkeypatch.setattr(
+        main.logmessages,
+        "error",
+        lambda message, **kwargs: logged_messages.append(message),
+    )
     app = SimpleNamespace(file_io=SimpleNamespace(read_json=invalid_json))
 
     assert main.TemplateDesignerApp.load_json_data(app, "invalid.json") is None
-    assert "JSON形式が不正" in capsys.readouterr().out
+    assert len(logged_messages) == 1
+    assert "JSON形式が不正" in logged_messages[0]
+    assert "invalid.json" in logged_messages[0]
 
 
 def test_load_json_data_does_not_swallow_other_io_errors(monkeypatch):
