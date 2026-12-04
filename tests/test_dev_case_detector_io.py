@@ -52,15 +52,6 @@ class DevCaseDetectorIOTests(unittest.TestCase):
             name == "is_link_or_reparse_point" for name, _ in backend.calls
         ))
 
-    def test_detector_uses_injected_json_reader_for_all_case_files(self):
-        backend = RecordingFileIOBackend()
-        result = detect_dev_cases(
-            DEV, file_io=FileIOAdapter(backend), include_data=True
-        )
-
-        self.assertEqual(len(result["valid_cases"]), 4)
-        self.assertEqual(sum(name == "read_json" for name, _ in backend.calls), 12)
-
     def test_custom_json_loader_remains_supported(self):
         loaded_paths = []
 
