@@ -20,16 +20,17 @@ class FakeWebView(main.QWidget):
         self.last_base_url = base_url
 
 
-def make_window(qtbot, monkeypatch):
+def make_window(qtbot, monkeypatch, tmp_path):
     monkeypatch.setattr(main, "QWebEngineView", FakeWebView)
+    monkeypatch.setattr(appconfig, "APPDATA_DIRPATH", str(tmp_path / "test_appdata"))
     window = main.TemplateDesignerApp()
     qtbot.addWidget(window)
     window.preview_timer.stop()
     return window
 
 
-def test_checkbox_selection_changes_processed_template(qtbot, monkeypatch):
-    window = make_window(qtbot, monkeypatch)
+def test_checkbox_selection_changes_processed_template(qtbot, monkeypatch, tmp_path):
+    window = make_window(qtbot, monkeypatch, tmp_path)
     source = (
         "<!-- VIDEO_TITLE_START --><h1>Title</h1><!-- VIDEO_TITLE_END -->"
         "<!-- VIDEO_DESCRIPTION_START --><p>Description</p><!-- VIDEO_DESCRIPTION_END -->"
@@ -49,7 +50,7 @@ def test_checkbox_selection_changes_processed_template(qtbot, monkeypatch):
 def test_save_button_writes_selected_html_and_editor_css(
     qtbot, monkeypatch, tmp_path
 ):
-    window = make_window(qtbot, monkeypatch)
+    window = make_window(qtbot, monkeypatch, tmp_path)
     monkeypatch.setattr(main, "__file__", str(tmp_path / "main.py"))
     monkeypatch.setattr(
         main.QInputDialog, "getText", lambda *args: ("GuiTest", True)
@@ -200,7 +201,7 @@ def test_checkbox_settings_are_saved_when_window_closes(qtbot, monkeypatch, tmp_
     window.close()
 
     settings_path = (
-        tmp_path / "PagerTemplateMaker_appdata" / "settings.json"
+        tmp_path / "test_appdata" / "settings.json"
     )
     with open(str(settings_path), "r", encoding="utf-8") as stream:
         saved = json.load(stream)
