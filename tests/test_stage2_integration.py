@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 
+import appconfig
 import main
 from app_adapters import ConfigStoreAdapter, FileIOAdapter
 from legacy_backends import StandardFileIOBackend
@@ -59,9 +60,13 @@ def test_default_gui_adapter_stack_round_trips_legacy_flat_config(
 ):
     """The real default adapters persist settings in the existing flat JSON form."""
     patch_web_view(monkeypatch)
-    source_default = os.path.join(os.path.dirname(main.__file__), "default")
+    source_root = appconfig.BASE_DIRPATH
+    source_default = os.path.join(source_root, "default")
     shutil.copytree(source_default, str(tmp_path / "default"))
+    shutil.copy2(os.path.join(source_root, "config.json"), str(tmp_path / "config.json"))
     monkeypatch.setattr(main, "__file__", str(tmp_path / "main.py"))
+    monkeypatch.setattr(appconfig, "BASE_DIRPATH", str(tmp_path))
+    monkeypatch.setattr(appconfig, "APPDATA_DIRPATH", str(tmp_path / "PagerTemplateMaker_appdata"))
 
     first = main.TemplateDesignerApp()
     qtbot.addWidget(first)
@@ -72,10 +77,16 @@ def test_default_gui_adapter_stack_round_trips_legacy_flat_config(
     first.save_settings()
 
     config_path = str(tmp_path / "config.json")
+    user_settings_path = os.path.join(
+        str(tmp_path / "PagerTemplateMaker_appdata"), "settings.json"
+    )
     with open(config_path, "r", encoding="utf-8") as stream:
+        defaults_after_save = json.load(stream)
+    with open(user_settings_path, "r", encoding="utf-8") as stream:
         saved = json.load(stream)
 
     assert saved == expected
+    assert defaults_after_save["video_description"] is True
     assert "template_designer" not in saved
 
     second = main.TemplateDesignerApp()
