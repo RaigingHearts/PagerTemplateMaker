@@ -51,3 +51,5 @@ rawdata/
 # documents
 # テキストエディタの自動バックアップ
 *.BAK*
+# ConEmuのスタックダンプ出力ファイル（統合ターミナルソフト）
+*.stackdump
