@@ -78,22 +78,20 @@ class DevCaseDetectorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             case = Path(temp_dir) / "junction-case"
             case.mkdir()
-            with mock.patch.object(dev_case_detector.os.path, "islink", return_value=False), \\
-                    mock.patch.object(
-                        dev_case_detector.os, "lstat",
-                        return_value=type("Stat", (), {
-                            "st_file_attributes": dev_case_detector.FILE_ATTRIBUTE_REPARSE_POINT
-                        })(),
-                    ):
-                self.assertTrue(dev_case_detector._is_link_or_reparse_point(case))
+            fake_stat = type("Stat", (), {
+                "st_file_attributes": dev_case_detector.FILE_ATTRIBUTE_REPARSE_POINT
+            })()
+            with mock.patch.object(dev_case_detector.os.path, "islink", return_value=False):
+                with mock.patch.object(dev_case_detector.os, "lstat", return_value=fake_stat):
+                    self.assertTrue(dev_case_detector._is_link_or_reparse_point(case))
 
     def test_uninspectable_case_directory_is_excluded(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             case = Path(temp_dir) / "unknown-case"
             case.mkdir()
-            with mock.patch.object(dev_case_detector.os.path, "islink", return_value=False), \\
-                    mock.patch.object(dev_case_detector.os, "lstat", side_effect=OSError("denied")):
-                self.assertTrue(dev_case_detector._is_link_or_reparse_point(case))
+            with mock.patch.object(dev_case_detector.os.path, "islink", return_value=False):
+                with mock.patch.object(dev_case_detector.os, "lstat", side_effect=OSError("denied")):
+                    self.assertTrue(dev_case_detector._is_link_or_reparse_point(case))
 
     def test_nested_directories_are_not_recursively_discovered(self):
         with tempfile.TemporaryDirectory() as temp_dir:
