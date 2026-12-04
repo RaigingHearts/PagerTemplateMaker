@@ -117,14 +117,14 @@ class DevCaseDetectorTests(unittest.TestCase):
     def test_uninspectable_required_json_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             self._copy_case("empty-comments", Path(temp_dir))
-            original = dev_case_detector._is_link_or_reparse_point
-            def inspect(path, file_io=None):
+            original = legacy_backends.StandardFileIOBackend.is_link_or_reparse_point
+            def inspect(backend, path):
                 if Path(path).name == dev_case_detector.VIDEO_FILE:
                     raise OSError("metadata denied")
-                return original(path, file_io)
+                return original(backend, path)
             with mock.patch.object(
-                dev_case_detector.FileIOAdapter, "is_link_or_reparse_point",
-                side_effect=inspect,
+                legacy_backends.StandardFileIOBackend,
+                "is_link_or_reparse_point", new=inspect,
             ):
                 result = detect_dev_cases(temp_dir)
         self.assertEqual(result["valid_cases"], [])
