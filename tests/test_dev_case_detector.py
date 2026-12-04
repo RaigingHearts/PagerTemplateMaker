@@ -90,8 +90,8 @@ class DevCaseDetectorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             case = Path(temp_dir) / "unknown-case"
             case.mkdir()
-            with mock.patch.object(dev_case_detector.os.path, "islink", return_value=False):
-                with mock.patch.object(dev_case_detector.os, "lstat", side_effect=OSError("denied")):
+            with mock.patch.object(legacy_backends.os.path, "islink", return_value=False):
+                with mock.patch.object(legacy_backends.os, "lstat", side_effect=OSError("denied")):
                     self.assertTrue(dev_case_detector._is_link_or_reparse_point(case))
 
     def test_nested_directories_are_not_recursively_discovered(self):
