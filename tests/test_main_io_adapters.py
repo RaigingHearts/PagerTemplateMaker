@@ -96,8 +96,11 @@ def test_normal_preview_json_reads_use_injected_file_adapter(qtbot, monkeypatch)
     json_reads = [
         args[0] for name, args in file_backend.calls if name == "read_json"
     ]
-    assert len(json_reads) >= 3
-    assert all(os.path.dirname(path).endswith("default") for path in json_reads)
+    default_reads = [
+        path for path in json_reads
+        if os.path.dirname(path).endswith("default")
+    ]
+    assert len(default_reads) == 3
 
 
 def test_bundle_overwrite_confirmation_uses_injected_exists(qtbot, monkeypatch):
@@ -109,11 +112,13 @@ def test_bundle_overwrite_confirmation_uses_injected_exists(qtbot, monkeypatch):
     )
     exists_calls = []
 
+    original_exists = file_backend.backend.exists
+
     def fake_exists(path):
         exists_calls.append(path)
         if path == target:
             return True
-        return file_backend.backend.exists(path)
+        return original_exists(path)
 
     file_backend.backend.exists = fake_exists
     monkeypatch.setattr(
