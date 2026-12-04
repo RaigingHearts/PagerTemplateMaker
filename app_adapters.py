@@ -54,6 +54,32 @@ class FileIOAdapter:
     def ensure_directory(self, path):
         return self._backend.ensure_directory(path)
 
+    # Transactional bundle persistence operations. These remain explicit so
+    # callers never mix an injected backend with direct filesystem mutations.
+    def lexists(self, path):
+        return self._backend.lexists(path)
+
+    def is_link_or_reparse_point(self, path):
+        return self._backend.is_link_or_reparse_point(path)
+
+    def make_temp_directory(self, prefix, directory):
+        return self._backend.make_temp_directory(prefix, directory)
+
+    def remove_directory(self, path):
+        return self._backend.remove_directory(path)
+
+    def walk_directory(self, path, topdown=True, followlinks=False):
+        return self._backend.walk_directory(path, topdown, followlinks)
+
+    def copy_file(self, source, destination):
+        return self._backend.copy_file(source, destination)
+
+    def rename(self, source, destination):
+        return self._backend.rename(source, destination)
+
+    def remove_tree(self, path):
+        return self._backend.remove_tree(path)
+
 
 class ConfigStoreAdapter:
     """Expose settings persistence through an injected configuration backend.
