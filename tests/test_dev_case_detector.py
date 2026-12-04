@@ -63,6 +63,74 @@ class DevCaseDetectorTests(unittest.TestCase):
             self.assertEqual(result["valid_cases"], [])
             self.assertEqual(result["invalid_cases"], [])
 
+    def test_link_or_reparse_dev_root_is_rejected_before_directory_check(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            with mock.patch.object(
+                dev_case_detector, "_is_link_or_reparse_point", return_value=True
+            ):
+                with mock.patch.object(
+                    dev_case_detector.FileIOAdapter, "is_dir",
+                    side_effect=AssertionError("linked root must not be traversed"),
+                ):
+                    result = detect_dev_cases(root)
+        self.assertEqual(result["valid_cases"], [])
+        self.assertEqual(result["invalid_cases"], [])
+        self.assertIn("dev root is a link or reparse point", result["errors"][0])
+
+    def test_uninspectable_dev_root_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            with mock.patch.object(
+                dev_case_detector, "_is_link_or_reparse_point",
+                side_effect=OSError("metadata denied"),
+            ):
+                result = detect_dev_cases(root)
+        self.assertEqual(result["valid_cases"], [])
+        self.assertEqual(result["invalid_cases"], [])
+        self.assertIn("dev root is a link or reparse point", result["errors"][0])
+
+    def test_required_json_links_are_rejected_before_reading(self):
+        for linked_name in REQUIRED:
+            with self.subTest(filename=linked_name):
+                with tempfile.TemporaryDirectory() as temp_dir:
+                    case = self._copy_case("empty-comments", Path(temp_dir))
+                    loaded = []
+                    def loader(path):
+                        loaded.append(Path(path).name)
+                        return json.loads(Path(path).read_text(encoding="utf-8"))
+                    original = dev_case_detector._is_link_or_reparse_point
+                    def inspect(path, file_io=None):
+                        if Path(path).name == linked_name:
+                            return True
+                        return original(path, file_io)
+                    with mock.patch.object(
+                        dev_case_detector, "_is_link_or_reparse_point", side_effect=inspect
+                    ):
+                        result = detect_dev_cases(temp_dir, json_loader=loader)
+                self.assertEqual(result["valid_cases"], [])
+                self.assertEqual(len(result["invalid_cases"]), 1)
+                self.assertIn("required file is a link or reparse point",
+                              result["invalid_cases"][0]["errors"][0])
+                self.assertNotIn(linked_name, loaded)
+
+    def test_uninspectable_required_json_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            self._copy_case("empty-comments", Path(temp_dir))
+            original = dev_case_detector._is_link_or_reparse_point
+            def inspect(path, file_io=None):
+                if Path(path).name == VIDEO_FILE:
+                    raise OSError("metadata denied")
+                return original(path, file_io)
+            with mock.patch.object(
+                dev_case_detector, "_is_link_or_reparse_point", side_effect=inspect
+            ):
+                result = detect_dev_cases(temp_dir)
+        self.assertEqual(result["valid_cases"], [])
+        self.assertEqual(len(result["invalid_cases"]), 1)
+        self.assertIn("required file is a link or reparse point",
+                      result["invalid_cases"][0]["errors"][0])
+
     def test_link_or_reparse_case_directory_is_excluded(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             alias = Path(temp_dir) / "alias-case"
