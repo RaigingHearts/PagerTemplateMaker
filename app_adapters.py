@@ -20,7 +20,16 @@ class FileIOAdapter:
       is_dir(path) -> bool
       list_directory(path) -> list of child names
       ensure_directory(path) -> None
+      lexists(path) -> bool
+      is_link_or_reparse_point(path) -> bool
+      make_temp_directory(prefix, directory) -> path
+      remove_directory(path) -> None
+      walk_directory(path, topdown, followlinks) -> iterator
+      copy_file(source, destination) -> None
+      rename(source, destination) -> None
+      remove_tree(path) -> None
 
+    The final operations support staged template-bundle replacement and rollback.
     Exceptions from the backend are intentionally propagated unchanged.
     """
 
