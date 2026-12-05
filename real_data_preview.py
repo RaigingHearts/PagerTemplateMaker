@@ -259,8 +259,8 @@ def load_real_data_preview(dataset_dir, file_io, diagnostic=False):
                  "{}.raw_responsesが空かlistではありません".format(label))
         _trace(
             diagnostic,
-            "{}: 親コメント照合完了 (親ID{}) / response{}件".format(
-                label, parent_id, len(responses)
+            "{}: 親コメント照合完了 / response{}件".format(
+                label, len(responses)
             ),
         )
         target = parent.setdefault("replies", {"comments": []})
