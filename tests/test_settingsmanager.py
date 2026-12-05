@@ -221,3 +221,32 @@ def test_existing_user_settings_are_preserved_until_defaults_recover(
     }
     with open(user_path, "r", encoding="utf-8") as stream:
         assert json.load(stream) == recovered
+
+
+
+@pytest.mark.parametrize("exists_behavior", ["false", "raises"])
+def test_existing_user_settings_are_loaded_without_exists_check(
+    tmp_path, monkeypatch, exists_behavior
+):
+    manager, _, user_path, _ = make_manager(tmp_path)
+    os.makedirs(os.path.dirname(user_path))
+    original = {
+        "video_description": True,
+        "comment_text": False,
+        "custom_option": "preserve",
+    }
+    with open(user_path, "w", encoding="utf-8") as stream:
+        json.dump(original, stream)
+
+    def unexpected_exists_check(path):
+        if exists_behavior == "raises":
+            raise OSError("simulated exists check failure")
+        return False
+
+    monkeypatch.setattr(manager._file_io, "exists", unexpected_exists_check)
+
+    loaded = manager.load_settings("template_designer", {})
+
+    assert loaded == original
+    assert manager.save_blocked is False
+    assert read_json(user_path) == original
