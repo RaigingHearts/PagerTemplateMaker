@@ -604,7 +604,7 @@ class TemplateDesignerApp(QMainWindow):
             fallback_defaults = {key: True for key in self.get_settings()}
             settings = self.config_store.load_settings(fallback_defaults)
             self.set_settings(settings)
-            logmessages.info("ユーザー設定を {} から読み込みました。".format(user_settings_filepath))
+            logmessages.info("[SETTINGS] event=load_complete")
             if self.settings_manager and self.settings_manager.last_error:
                 if self.settings_manager.save_blocked:
                     warning_text = (
@@ -618,10 +618,10 @@ class TemplateDesignerApp(QMainWindow):
                     ).format(self.settings_manager.last_error)
                 QMessageBox.warning(self, "設定読み込みエラー", warning_text)
         except json.JSONDecodeError:
-            logmessages.error("ユーザー設定 {} のJSON形式が不正です。".format(user_settings_filepath))
+            logmessages.error("[SETTINGS] event=load_failed error=JSONDecodeError")
             QMessageBox.warning(self, "設定読み込みエラー", "設定ファイルのJSON形式が不正です。")
         except Exception as e:
-            logmessages.error("設定ファイルの読み込み中にエラーが発生しました: {}".format(e), exc_info=True)
+            logmessages.error("[SETTINGS] event=load_failed error={}".format(type(e).__name__))
             QMessageBox.warning(self, "設定読み込みエラー", str(e))
 
     def save_settings(self):
@@ -630,10 +630,10 @@ class TemplateDesignerApp(QMainWindow):
         settings = self.get_settings()
         try:
             self.config_store.save_settings(settings)
-            logmessages.info("ユーザー設定を {} に保存しました。".format(user_settings_filepath))
+            logmessages.info("[SETTINGS] event=save_complete")
             return True
         except Exception as e:
-            logmessages.error("ユーザー設定の保存中にエラーが発生しました: {}".format(e), exc_info=True)
+            logmessages.error("[SETTINGS] event=save_failed error={}".format(type(e).__name__))
             QMessageBox.warning(self, "設定保存エラー", str(e))
             return False
 
