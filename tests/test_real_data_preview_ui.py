@@ -89,3 +89,31 @@ def test_real_data_discovery_is_separate_from_dev_case_selector(
     assert window.real_data_selector.itemText(1) == "youtube_data_video_2026-01-01"
     assert window.dev_case_selector.itemData(0) is None
     assert window.dev_case_selector.count() >= 1
+
+
+
+def test_real_data_diagnostic_logging_checkbox_is_opt_in(qtbot, monkeypatch, tmp_path):
+    window = make_window(qtbot, monkeypatch)
+    root = tmp_path / "real-data"
+    root.mkdir()
+    write_dataset(root)
+    window.real_data_root = str(root)
+    window.refresh_real_data_sets()
+    window.real_data_selector.setCurrentIndex(1)
+
+    calls = []
+    original_loader = main.load_real_data_preview
+
+    def recording_loader(dataset_path, file_io, diagnostic=False):
+        calls.append(diagnostic)
+        return original_loader(dataset_path, file_io, diagnostic=diagnostic)
+
+    monkeypatch.setattr(main, "load_real_data_preview", recording_loader)
+    assert not window.real_data_diagnostic_checkbox.isChecked()
+    window.load_real_data_button.click()
+    assert calls[-1] is False
+
+    window.end_real_data_button.click()
+    window.real_data_diagnostic_checkbox.setChecked(True)
+    window.load_real_data_button.click()
+    assert calls[-1] is True
