@@ -489,7 +489,7 @@ class TemplateDesignerApp(QMainWindow):
             if self.settings_manager and self.settings_manager.last_error:
                 QMessageBox.warning(
                     self, "設定読み込みエラー",
-                    "ユーザー設定を読み込めなかったため既定値で起動しました。\n"
+                    "設定の読み込みまたは移行に問題があったため、安全な値で起動しました。\n"
                     "元のファイルは保全し、このセッションでは自動保存を停止します。\n{}".format(
                         self.settings_manager.last_error
                     ),
