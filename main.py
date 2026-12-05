@@ -24,6 +24,7 @@ from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QG
 
 from preview_data import build_preview_context, load_preview_case
 from dev_case_detector import detect_dev_cases
+from real_data_preview import discover_real_data_sets, load_real_data_preview
 from app_adapters import FileIOAdapter, ConfigStoreAdapter
 from legacy_backends import StandardFileIOBackend
 
@@ -218,6 +219,34 @@ class TemplateDesignerApp(QMainWindow):
         self.dev_case_layout.addLayout(self.dev_case_buttons_layout)
         self.settings_layout.addWidget(self.dev_case_group)
 
+        # 実データプレビュー（開発用RAWケース選択とは独立した一時状態）
+        self.real_data_group = QGroupBox("実データプレビュー")
+        self.real_data_layout = QVBoxLayout()
+        self.real_data_group.setLayout(self.real_data_layout)
+        self.real_data_diagnostic_checkbox = QCheckBox("詳細ログを出力")
+        self.real_data_diagnostic_checkbox.setToolTip(
+            "実データプレビューの読み込み・検証・返信結合の処理経過をコンソールとログファイルに出力します。"
+        )
+        self.real_data_layout.addWidget(self.real_data_diagnostic_checkbox)
+        self.real_data_selector = QComboBox()
+        self.real_data_selector.addItem("データセットを選択", None)
+        self.real_data_layout.addWidget(self.real_data_selector)
+        self.real_data_buttons_layout = QHBoxLayout()
+        self.refresh_real_data_button = QPushButton("データ再検出")
+        self.refresh_real_data_button.clicked.connect(self.refresh_real_data_sets)
+        self.real_data_buttons_layout.addWidget(self.refresh_real_data_button)
+        self.load_real_data_button = QPushButton("実データ読込")
+        self.load_real_data_button.clicked.connect(self.load_real_data_preview)
+        self.real_data_buttons_layout.addWidget(self.load_real_data_button)
+        self.end_real_data_button = QPushButton("実データプレビュー終了")
+        self.end_real_data_button.clicked.connect(self.end_real_data_preview)
+        self.real_data_buttons_layout.addWidget(self.end_real_data_button)
+        self.real_data_layout.addLayout(self.real_data_buttons_layout)
+        self.show_real_data_results_button = QPushButton("検出結果")
+        self.show_real_data_results_button.clicked.connect(self.show_real_data_results)
+        self.real_data_layout.addWidget(self.show_real_data_results_button)
+        self.settings_layout.addWidget(self.real_data_group)
+
         self.settings_layout.addStretch(1) # 残りのスペースを埋める
 
         # --- 右側のプレビュー部分 ---
@@ -235,9 +264,13 @@ class TemplateDesignerApp(QMainWindow):
         self.current_css_path = None
         self.dev_case_result = {"valid_cases": [], "invalid_cases": [], "errors": [], "case_data": {}}
         self.dev_case_root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dev")
+        self.real_data_root = os.path.join(self.dev_case_root, "real-data")
+        self.real_data_result = {"datasets": [], "errors": []}
+        self.real_data_preview_data = None
 
-        # 開発用ケースは起動時に検出する。選択状態は保存せず毎回通常プレビューから開始。
+        # 開発用ケースと実データセットは別々に検出する。
         self.refresh_dev_cases()
+        self.refresh_real_data_sets()
 
         # 初期コンテンツの読み込み
         self.load_initial_content()
@@ -308,6 +341,63 @@ class TemplateDesignerApp(QMainWindow):
         self.dev_case_selector.blockSignals(False)
         self.update_preview()
 
+    def refresh_real_data_sets(self):
+        """実データルート直下のデータセットフォルダーを再検出する。"""
+        previous_path = self.real_data_selector.currentData()
+        result = discover_real_data_sets(
+            self.real_data_root, self.file_io,
+            diagnostic=self.real_data_diagnostic_checkbox.isChecked(),
+        )
+        self.real_data_result = result
+        self.real_data_selector.blockSignals(True)
+        self.real_data_selector.clear()
+        self.real_data_selector.addItem("データセットを選択", None)
+        for dataset in result["datasets"]:
+            self.real_data_selector.addItem(dataset["name"], dataset["path"])
+        restored_index = self.real_data_selector.findData(previous_path)
+        self.real_data_selector.setCurrentIndex(restored_index if restored_index >= 0 else 0)
+        self.real_data_selector.blockSignals(False)
+        self.update_preview()
+
+    def show_real_data_results(self):
+        """実データセットの検出結果とルート診断を表示する。"""
+        result = self.real_data_result
+        names = [item["name"] for item in result["datasets"]]
+        lines = ["検出データセット: {}".format("、".join(names) if names else "なし")]
+        if result["errors"]:
+            lines.append("")
+            lines.append("検出エラー:")
+            lines.extend("- {}".format(error) for error in result["errors"])
+        elif not names:
+            lines.append("")
+            lines.append("dev/real-data/ 直下にデータセットフォルダーがありません。")
+        QMessageBox.information(self, "実データセットの検出結果", "\n".join(lines))
+
+    def load_real_data_preview(self):
+        """選択された実データセットを読み取り専用で読み込み、プレビューする。"""
+        dataset_path = self.real_data_selector.currentData()
+        if not dataset_path:
+            QMessageBox.warning(self, "実データプレビュー", "先に実データセットを選択してください。")
+            return
+        try:
+            context = load_real_data_preview(
+                dataset_path, self.file_io,
+                diagnostic=self.real_data_diagnostic_checkbox.isChecked(),
+            )
+        except (OSError, ValueError) as error:
+            logmessages.error("実データプレビューの読み込みに失敗しました: {}".format(error), exc_info=True)
+            QMessageBox.warning(self, "実データ読み込みエラー", str(error))
+            return
+        self.real_data_preview_data = context
+        self.dev_case_group.setEnabled(False)
+        self.update_preview()
+
+    def end_real_data_preview(self):
+        """実データプレビューを終了し、直前の通常/開発用プレビューへ戻す。"""
+        self.real_data_preview_data = None
+        self.dev_case_group.setEnabled(True)
+        self.update_preview()
+
     def show_dev_case_results(self):
         """有効・無効ケースと検出エラーを診断ダイアログに表示する。"""
         result = self.dev_case_result
@@ -335,7 +425,9 @@ class TemplateDesignerApp(QMainWindow):
         )
 
     def _get_preview_data(self):
-        """選択中ケース、または固定デフォルトのプレビュー用データを返す。"""
+        """実データ、選択中開発ケース、または固定デフォルトのデータを返す。"""
+        if self.real_data_preview_data is not None:
+            return copy.deepcopy(self.real_data_preview_data)
         case_name = self.dev_case_selector.currentData()
         if case_name is None:
             return self._get_dummy_data()

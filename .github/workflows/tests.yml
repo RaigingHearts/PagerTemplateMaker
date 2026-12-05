@@ -9,6 +9,7 @@ on:
       - feature/issue-10-dev-case-detector
       - feature/issue-10-io-adapter-integration
       - feature/issue-9-regression-validation
+      - feature/issue-18-real-data-preview
   workflow_dispatch:
 
 permissions:
