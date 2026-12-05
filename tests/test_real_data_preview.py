@@ -267,5 +267,5 @@ def test_rejects_external_reply_video_id_mismatch(tmp_path):
             ]
         }],
     }])
-    with pytest.raises(ValueError, match="reply-wrong-video.*videoId"):
+    with pytest.raises(ValueError, match="response 1 item 1.*videoId"):
         load_real_data_preview(str(folder), io())
