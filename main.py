@@ -6,13 +6,13 @@ import sys
 from urllib.parse import urljoin
 import copy
 
-import appconfig
-import loggerconfig
-import logmessages
-import settingsmanager
+from modules.foundation import appconfig
+from modules.foundation import loggerconfig
+from modules.foundation import logmessages
+from modules.foundation import settingsmanager
 
-from template_bundle import build_bundle_name, load_template_bundle, save_template_bundle
-from template_markers import apply_display_item_markers
+from modules.templates.template_bundle import build_bundle_name, load_template_bundle, save_template_bundle
+from modules.templates.template_markers import apply_display_item_markers
 
 from jinja2 import (Environment, FileSystemLoader,  # Templateをインポート
                     Template)
@@ -22,11 +22,11 @@ from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QG
                              QHBoxLayout, QInputDialog, QMainWindow, QMessageBox, QPushButton,
                              QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
-from preview_data import build_preview_context, load_preview_case
-from dev_case_detector import detect_dev_cases
-from real_data_preview import discover_real_data_sets, load_real_data_preview
-from app_adapters import FileIOAdapter, ConfigStoreAdapter
-from legacy_backends import StandardFileIOBackend
+from modules.preview.preview_data import build_preview_context, load_preview_case
+from modules.preview.dev_case_detector import detect_dev_cases
+from modules.preview.real_data_preview import discover_real_data_sets, load_real_data_preview
+from modules.foundation.app_adapters import FileIOAdapter, ConfigStoreAdapter
+from modules.foundation.legacy_backends import StandardFileIOBackend
 
 
 def preview_root_for_css(static_source):

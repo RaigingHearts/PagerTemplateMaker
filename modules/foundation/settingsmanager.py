@@ -6,7 +6,7 @@ stored in <APPNAME>_appdata/settings.json.
 import json
 import os
 
-import logmessages
+from modules.foundation import logmessages
 
 
 class SettingsManager:

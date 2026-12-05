@@ -2,8 +2,8 @@
 import copy
 import os
 
-from preview_data import build_preview_context
-import logmessages
+from modules.preview.preview_data import build_preview_context
+from modules.foundation import logmessages
 
 
 def _trace(diagnostic, message):

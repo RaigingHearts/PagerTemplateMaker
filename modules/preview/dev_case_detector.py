@@ -5,8 +5,8 @@ This module deliberately has no GUI or application-framework dependencies.
 import json
 from pathlib import Path
 
-from app_adapters import FileIOAdapter
-from legacy_backends import StandardFileIOBackend
+from modules.foundation.app_adapters import FileIOAdapter
+from modules.foundation.legacy_backends import StandardFileIOBackend
 
 
 VIDEO_FILE = "dummy-video-info.json"
