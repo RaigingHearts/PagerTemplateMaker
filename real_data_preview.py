@@ -94,7 +94,8 @@ def _require(condition, message):
         raise ValueError(message)
 
 
-def _validate_comment(comment, label, channel_id, parent_id=None):
+def _validate_comment(comment, label, channel_id, parent_id=None,
+                      video_id=None, require_video_id=False):
     _require(isinstance(comment, dict), "{} はオブジェクトではありません".format(label))
     comment_id = comment.get("id")
     _require(isinstance(comment_id, str) and bool(comment_id), "{}.idがありません".format(label))
@@ -102,6 +103,10 @@ def _validate_comment(comment, label, channel_id, parent_id=None):
     _require(isinstance(snippet, dict), "{}.snippetが不正です".format(label))
     _require(snippet.get("channelId") == channel_id,
              "{}.snippet.channelIdが一致しません".format(label))
+    if video_id is not None:
+        if require_video_id or "videoId" in snippet:
+            _require(snippet.get("videoId") == video_id,
+                     "{}.snippet.videoIdが一致しません".format(label))
     if parent_id is not None:
         _require(snippet.get("parentId") == parent_id,
                  "{}.snippet.parentIdが親IDと一致しません".format(label))
@@ -187,8 +192,11 @@ def load_real_data_preview(dataset_dir, file_io, diagnostic=False):
             snippet = thread["snippet"]
             _require(snippet.get("videoId") == video_id, "{}.videoIdが一致しません".format(item_label))
             _require(snippet.get("channelId") == channel_id, "{}.channelIdが一致しません".format(item_label))
-            top_id = _validate_comment(snippet.get("topLevelComment"),
-                                       item_label + ".topLevelComment", channel_id)
+            top_id = _validate_comment(
+                snippet.get("topLevelComment"),
+                item_label + ".topLevelComment", channel_id,
+                video_id=video_id, require_video_id=True
+            )
             _require(top_id not in parent_lookup or parent_lookup[top_id] is thread,
                      "topLevelComment.idが重複しています: {}".format(top_id))
             threads[thread_id] = thread
@@ -199,8 +207,10 @@ def load_real_data_preview(dataset_dir, file_io, diagnostic=False):
                 _require(isinstance(embedded, dict) and isinstance(embedded.get("comments"), list),
                          "{}.replies.commentsが不正です".format(item_label))
                 for reply in embedded["comments"]:
-                    reply_id = _validate_comment(reply, item_label + ".embedded reply",
-                                                 channel_id, top_id)
+                    reply_id = _validate_comment(
+                        reply, item_label + ".embedded reply",
+                        channel_id, top_id, video_id=video_id
+                    )
                     _require(reply_id not in seen_embedded, "埋め込み返信IDが重複しています: {}".format(reply_id))
                     seen_embedded.add(reply_id)
                     embedded_reply_count += 1
@@ -268,7 +278,9 @@ def load_real_data_preview(dataset_dir, file_io, diagnostic=False):
             ))
             for reply_index, reply in enumerate(response["items"]):
                 reply_label = "{} item {}".format(response_label, reply_index + 1)
-                reply_id = _validate_comment(reply, reply_label, channel_id, parent_id)
+                reply_id = _validate_comment(
+                    reply, reply_label, channel_id, parent_id, video_id=video_id
+                )
                 _require(reply_id not in seen_external_reply_ids,
                          "返信RAW内で返信IDが重複しています: {}".format(reply_id))
                 seen_external_reply_ids.add(reply_id)
