@@ -120,6 +120,50 @@ def test_preserves_embedded_and_external_replies(tmp_path):
     assert [r["id"] for r in context["comments"][0]["replies"]] == ["embedded", "external"]
 
 
+def test_deduplicates_identical_embedded_and_external_replies(tmp_path):
+    embedded = comment("reply-shared", "channel", parent="thread-1")
+    embedded["etag"] = "embedded-etag"
+    embedded["snippet"]["videoId"] = "video"
+    external = comment("reply-shared", "channel", parent="thread-1")
+    external["etag"] = "external-etag"
+
+    pages = [{"items": [{
+        "id": "thread-1",
+        "snippet": {
+            "videoId": "video", "channelId": "channel",
+            "topLevelComment": comment("thread-1", "channel", video="video"),
+        },
+        "replies": {"comments": [embedded]},
+    }]}]
+    groups = [{"parent_id": "thread-1", "raw_responses": [{"items": [external]}]}]
+    folder = make_dataset(tmp_path, pages=pages, groups=groups)
+
+    context = load_real_data_preview(str(folder), io())
+    assert [reply["id"] for reply in context["comments"][0]["replies"]] == [
+        "reply-shared"
+    ]
+
+
+def test_rejects_conflicting_embedded_and_external_reply_content(tmp_path):
+    embedded = comment("reply-shared", "channel", parent="thread-1")
+    external = comment("reply-shared", "channel", parent="thread-1")
+    external["snippet"]["textDisplay"] = "different content"
+
+    pages = [{"items": [{
+        "id": "thread-1",
+        "snippet": {
+            "videoId": "video", "channelId": "channel",
+            "topLevelComment": comment("thread-1", "channel", video="video"),
+        },
+        "replies": {"comments": [embedded]},
+    }]}]
+    groups = [{"parent_id": "thread-1", "raw_responses": [{"items": [external]}]}]
+    folder = make_dataset(tmp_path, pages=pages, groups=groups)
+
+    with pytest.raises(ValueError, match="返信内容"):
+        load_real_data_preview(str(folder), io())
+
+
 def test_rejects_ambiguous_input_files(tmp_path):
     folder = make_dataset(tmp_path)
     (folder / "video_info_raw_extra.json").write_text("{}", encoding="utf-8")
