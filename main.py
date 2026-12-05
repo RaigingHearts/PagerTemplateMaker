@@ -603,7 +603,8 @@ class TemplateDesignerApp(QMainWindow):
             fallback_defaults = {key: True for key in self.get_settings()}
             settings = self.config_store.load_settings(fallback_defaults)
             self.set_settings(settings)
-            logmessages.info("[SETTINGS] event=load_complete")
+            if not (self.settings_manager and self.settings_manager.last_error):
+                logmessages.info("[SETTINGS] event=load_complete")
             if self.settings_manager and self.settings_manager.last_error:
                 if self.settings_manager.save_blocked:
                     warning_text = (
