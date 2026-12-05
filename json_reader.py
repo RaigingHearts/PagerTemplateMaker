@@ -1,16 +1,21 @@
 """Generic JSON file reading for PagerTemplateMaker.
 
-This module owns only UTF-8 file access and JSON decoding. Application-specific
-structure validation belongs to the caller.
+This module exposes a small compatibility API over the Maker file-I/O adapter.
+Application-specific structure validation belongs to the caller.
 """
-import json
+from app_adapters import FileIOAdapter
+from legacy_backends import StandardFileIOBackend
 
 
-def read_json_file(path):
-    """Read and decode a UTF-8 JSON file.
+def read_json_file(path, file_io=None):
+    """Read and decode UTF-8 JSON, returning the decoded value unchanged.
 
-    Returns the decoded JSON value unchanged. FileNotFoundError, JSONDecodeError,
-    UnicodeDecodeError, and other OSError exceptions intentionally propagate.
+    FileNotFoundError, JSONDecodeError, UnicodeDecodeError, and other OSError
+    exceptions intentionally propagate from the underlying file-I/O backend.
     """
-    with open(path, "r", encoding="utf-8") as file:
-        return json.load(file)
+    io = (
+        file_io
+        if file_io is not None
+        else FileIOAdapter(StandardFileIOBackend())
+    )
+    return io.read_json(path)

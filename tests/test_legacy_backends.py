@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from app_adapters import FileIOAdapter, ConfigStoreAdapter
 from legacy_backends import LegacyConfigStoreBackend, StandardFileIOBackend
@@ -24,6 +25,40 @@ class StandardFileIOBackendTests(unittest.TestCase):
         self.assertEqual(self.backend.read_json(self.path), value)
         with open(self.path, "r", encoding="utf-8") as file:
             self.assertIn('"日本語"', file.read())
+
+    def test_atomic_json_round_trip_and_replaces_existing_file(self):
+        original = {"version": 1}
+        updated = {"version": 2, "label": "日本語"}
+        self.backend.write_json(self.path, original)
+
+        self.backend.write_json_atomic(self.path, updated)
+
+        self.assertEqual(self.backend.read_json(self.path), updated)
+        self.assertEqual(
+            [name for name in os.listdir(self.temp_dir.name) if name.endswith(".tmp")],
+            [],
+        )
+
+    def test_atomic_json_serialization_failure_preserves_original_and_cleans_temp(self):
+        original = {"version": 1}
+        self.backend.write_json(self.path, original)
+
+        with self.assertRaises(TypeError):
+            self.backend.write_json_atomic(self.path, {"not_serializable": object()})
+
+        self.assertEqual(self.backend.read_json(self.path), original)
+        self.assertEqual(os.listdir(self.temp_dir.name), [os.path.basename(self.path)])
+
+    def test_atomic_json_replace_failure_preserves_original_and_cleans_temp(self):
+        original = {"version": 1}
+        self.backend.write_json(self.path, original)
+
+        with mock.patch("legacy_backends.os.replace", side_effect=OSError("replace failed")):
+            with self.assertRaisesRegex(OSError, "replace failed"):
+                self.backend.write_json_atomic(self.path, {"version": 2})
+
+        self.assertEqual(self.backend.read_json(self.path), original)
+        self.assertEqual(os.listdir(self.temp_dir.name), [os.path.basename(self.path)])
 
     def test_exists_and_ensure_directory(self):
         directory = os.path.join(self.temp_dir.name, "nested")

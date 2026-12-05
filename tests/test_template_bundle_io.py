@@ -1,7 +1,9 @@
 import os
 import tempfile
 import unittest
+from unittest import mock
 
+import template_bundle
 from app_adapters import FileIOAdapter
 from legacy_backends import StandardFileIOBackend
 from template_bundle import load_template_bundle
@@ -22,6 +24,11 @@ class RecordingFileIOBackend(StandardFileIOBackend):
     def read_text(self, path):
         self.calls.append(("read_text", path))
         return super().read_text(path)
+
+
+class FalseyFileIOAdapter(FileIOAdapter):
+    def __bool__(self):
+        return False
 
 
 class TemplateBundleFileIOTests(unittest.TestCase):
@@ -51,6 +58,38 @@ class TemplateBundleFileIOTests(unittest.TestCase):
             self.assertIn(("is_file", css_path), backend.calls)
             self.assertIn(("read_text", css_path), backend.calls)
             self.assertIn(("is_dir", os.path.join(bundle, "static")), backend.calls)
+
+    def test_load_uses_falsey_injected_file_io_adapter(self):
+        with tempfile.TemporaryDirectory() as bundle:
+            html_path = os.path.join(bundle, "template.html")
+            with open(html_path, "w", encoding="utf-8") as stream:
+                stream.write("<p>HTML</p>")
+
+            backend = RecordingFileIOBackend()
+            file_io = FalseyFileIOAdapter(backend)
+
+            self.assertFalse(bool(file_io))
+            html, css, static = load_template_bundle(bundle, file_io=file_io)
+
+            self.assertEqual(html, "<p>HTML</p>")
+            self.assertEqual(css, "")
+            self.assertIsNone(static)
+            self.assertIn(("read_text", html_path), backend.calls)
+
+    def test_load_without_injected_adapter_uses_default_file_io_backend(self):
+        with tempfile.TemporaryDirectory() as bundle:
+            html_path = os.path.join(bundle, "template.html")
+            with open(html_path, "w", encoding="utf-8") as stream:
+                stream.write("<p>HTML</p>")
+
+            backend = RecordingFileIOBackend()
+            with mock.patch.object(template_bundle, "StandardFileIOBackend", return_value=backend):
+                html, css, static = load_template_bundle(bundle)
+
+            self.assertEqual(html, "<p>HTML</p>")
+            self.assertEqual(css, "")
+            self.assertIsNone(static)
+            self.assertIn(("read_text", html_path), backend.calls)
 
     def test_load_keeps_missing_css_optional_with_injected_file_io(self):
         with tempfile.TemporaryDirectory() as bundle:

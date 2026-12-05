@@ -30,6 +30,24 @@ def test_reads_utf8(tmp_path):
     assert read_json_file(path) == {"message": "日本語"}
 
 
+def test_read_json_uses_falsey_injected_file_io_adapter():
+    class FalseyFileIO:
+        def __init__(self):
+            self.calls = []
+
+        def __bool__(self):
+            return False
+
+        def read_json(self, path):
+            self.calls.append(path)
+            return {"injected": True}
+
+    file_io = FalseyFileIO()
+
+    assert read_json_file("injected.json", file_io=file_io) == {"injected": True}
+    assert file_io.calls == ["injected.json"]
+
+
 def test_missing_file_propagates_file_not_found(tmp_path):
     with pytest.raises(FileNotFoundError):
         read_json_file(tmp_path / "missing.json")
