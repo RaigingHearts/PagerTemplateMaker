@@ -6,8 +6,10 @@ import sys
 from urllib.parse import urljoin
 import copy
 
+import appconfig
 import loggerconfig
 import logmessages
+import settingsmanager
 
 from template_bundle import build_bundle_name, load_template_bundle, save_template_bundle
 from template_markers import apply_display_item_markers
@@ -23,7 +25,7 @@ from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QG
 from preview_data import build_preview_context, load_preview_case
 from dev_case_detector import detect_dev_cases
 from app_adapters import FileIOAdapter, ConfigStoreAdapter
-from legacy_backends import StandardFileIOBackend, LegacyConfigStoreBackend
+from legacy_backends import StandardFileIOBackend
 
 
 def preview_root_for_css(static_source):
@@ -71,12 +73,21 @@ def _rewrite_css_asset_urls(css_content, css_base_url):
 
 
 class TemplateDesignerApp(QMainWindow):
-    def __init__(self, file_io=None, config_store=None):
+    def __init__(self, file_io=None, config_store=None, settings_manager_instance=None):
         super().__init__()
         self.file_io = file_io or FileIOAdapter(StandardFileIOBackend())
-        config_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
-        config_backend = LegacyConfigStoreBackend(self.file_io, config_filepath)
-        self.config_store = config_store or ConfigStoreAdapter(config_backend)
+        config_filepath = os.path.join(appconfig.BASE_DIRPATH, 'config.json')
+        self.settings_manager = settings_manager_instance
+        if config_store is None:
+            self.settings_manager = self.settings_manager or settingsmanager.SettingsManager(
+                self.file_io,
+                config_filepath,
+                os.path.join(appconfig.APPDATA_DIRPATH, 'settings.json'),
+            )
+            self.config_store = ConfigStoreAdapter(self.settings_manager)
+        else:
+            # Retain the injection seam used by focused GUI tests and integrations.
+            self.config_store = config_store
         self.setWindowTitle("コメントテンプレートデザイナ")
         self.setGeometry(100, 100, 1200, 800) # ウィンドウサイズを設定
 
@@ -468,29 +479,94 @@ class TemplateDesignerApp(QMainWindow):
         self.checkbox_reply_meta.setChecked(settings.get('reply_meta', True))
 
     def load_settings(self):
-        """設定ファイルからチェックボックスの状態を読み込む"""
-        config_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
+        """既定値とappdata内のユーザー設定を統合して読み込む"""
+        user_settings_filepath = os.path.join(appconfig.APPDATA_DIRPATH, 'settings.json')
         try:
-            settings = self.config_store.load_settings(self.get_settings())
+            fallback_defaults = {key: True for key in self.get_settings()}
+            settings = self.config_store.load_settings(fallback_defaults)
             self.set_settings(settings)
-            logmessages.info("設定を {} から読み込みました。".format(config_filepath))
+            logmessages.info("ユーザー設定を {} から読み込みました。".format(user_settings_filepath))
+            if self.settings_manager and self.settings_manager.last_error:
+                if self.settings_manager.save_blocked:
+                    warning_text = (
+                        "設定の読み込みまたは移行に問題があったため、安全な値で起動しました。\n"
+                        "元のファイルは保全し、このセッションでは自動保存を停止します。\n{}"
+                    ).format(self.settings_manager.last_error)
+                else:
+                    warning_text = (
+                        "初回ユーザー設定ファイルを作成できませんでした。\n"
+                        "このセッションの終了時に保存を再試行します。\n{}"
+                    ).format(self.settings_manager.last_error)
+                QMessageBox.warning(self, "設定読み込みエラー", warning_text)
         except json.JSONDecodeError:
-            logmessages.error("設定ファイル {} のJSON形式が不正です。".format(config_filepath))
+            logmessages.error("ユーザー設定 {} のJSON形式が不正です。".format(user_settings_filepath))
             QMessageBox.warning(self, "設定読み込みエラー", "設定ファイルのJSON形式が不正です。")
         except Exception as e:
             logmessages.error("設定ファイルの読み込み中にエラーが発生しました: {}".format(e), exc_info=True)
             QMessageBox.warning(self, "設定読み込みエラー", str(e))
 
     def save_settings(self):
-        """現在のチェックボックスの状態を設定ファイルに保存する"""
-        config_filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
+        """現在のチェックボックス状態をappdata内のユーザー設定へ保存する"""
+        user_settings_filepath = os.path.join(appconfig.APPDATA_DIRPATH, 'settings.json')
         settings = self.get_settings()
         try:
             self.config_store.save_settings(settings)
-            logmessages.info("設定を {} に保存しました。".format(config_filepath))
+            logmessages.info("ユーザー設定を {} に保存しました。".format(user_settings_filepath))
+            return True
         except Exception as e:
-            logmessages.error("設定ファイルの保存中にエラーが発生しました: {}".format(e), exc_info=True)
+            logmessages.error("ユーザー設定の保存中にエラーが発生しました: {}".format(e), exc_info=True)
             QMessageBox.warning(self, "設定保存エラー", str(e))
+            return False
+
+    def _ask_close_after_settings_save_failure(self):
+        """通常の設定保存失敗時に、再試行・破棄・終了取消を選択させる。"""
+        dialog = QMessageBox(self)
+        dialog.setIcon(QMessageBox.Warning)
+        dialog.setWindowTitle("設定保存エラー")
+        dialog.setText(
+            "表示項目の設定を保存できませんでした。\n"
+            "保存を再試行するか、変更を保存せずに終了するか、終了を取り消してください。"
+        )
+        retry_button = dialog.addButton("再試行", QMessageBox.AcceptRole)
+        discard_button = dialog.addButton(
+            "保存せずに終了", QMessageBox.DestructiveRole
+        )
+        dialog.addButton("終了をキャンセル", QMessageBox.RejectRole)
+        dialog.setDefaultButton(retry_button)
+        dialog.exec_()
+
+        if dialog.clickedButton() is retry_button:
+            return "retry"
+        if dialog.clickedButton() is discard_button:
+            return "discard"
+        return "cancel"
+
+    def closeEvent(self, event):
+        """設定保存に失敗した場合、通常エラーでは終了方法を選択させる。"""
+        # 読み込み・移行失敗時は元ファイル保護が優先。起動時に警告済みのため、
+        # 壊れた/読めない元データへの保存再試行は行わず終了を許可する。
+        if self.settings_manager and self.settings_manager.save_blocked:
+            event.accept()
+            return
+
+        while True:
+            if self.save_settings():
+                event.accept()
+                return
+
+            # 保存処理中に保護状態へ移行した場合も、元ファイルを守って終了する。
+            if self.settings_manager and self.settings_manager.save_blocked:
+                event.accept()
+                return
+
+            action = self._ask_close_after_settings_save_failure()
+            if action == "retry":
+                continue
+            if action == "discard":
+                event.accept()
+                return
+            event.ignore()
+            return
 
     def load_html(self):
         """HTMLファイルを読み込みエディタに表示"""

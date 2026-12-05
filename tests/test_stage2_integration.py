@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 
+import appconfig
 import main
 from app_adapters import ConfigStoreAdapter, FileIOAdapter
 from legacy_backends import StandardFileIOBackend
@@ -57,11 +58,21 @@ def patch_web_view(monkeypatch):
 def test_default_gui_adapter_stack_round_trips_legacy_flat_config(
     qtbot, monkeypatch, tmp_path
 ):
-    """The real default adapters persist settings in the existing flat JSON form."""
+    """The default stack keeps developer defaults read-only and saves user settings separately."""
     patch_web_view(monkeypatch)
-    source_default = os.path.join(os.path.dirname(main.__file__), "default")
+    for level in ("debug", "info", "warning", "error", "critical"):
+        monkeypatch.setattr(main.logmessages, level, lambda *args, **kwargs: None)
+    source_root = appconfig.BASE_DIRPATH
+    source_default = os.path.join(source_root, "default")
     shutil.copytree(source_default, str(tmp_path / "default"))
+    shutil.copy2(os.path.join(source_root, "config.json"), str(tmp_path / "config.json"))
     monkeypatch.setattr(main, "__file__", str(tmp_path / "main.py"))
+    monkeypatch.setattr(appconfig, "BASE_DIRPATH", str(tmp_path))
+    monkeypatch.setattr(appconfig, "APPDATA_DIRPATH", str(tmp_path / "PagerTemplateMaker_appdata"))
+
+    config_path = str(tmp_path / "config.json")
+    with open(config_path, "r", encoding="utf-8") as stream:
+        defaults_before_save = json.load(stream)
 
     first = main.TemplateDesignerApp()
     qtbot.addWidget(first)
@@ -71,11 +82,16 @@ def test_default_gui_adapter_stack_round_trips_legacy_flat_config(
     expected = first.get_settings()
     first.save_settings()
 
-    config_path = str(tmp_path / "config.json")
+    user_settings_path = os.path.join(
+        str(tmp_path / "PagerTemplateMaker_appdata"), "settings.json"
+    )
     with open(config_path, "r", encoding="utf-8") as stream:
+        defaults_after_save = json.load(stream)
+    with open(user_settings_path, "r", encoding="utf-8") as stream:
         saved = json.load(stream)
 
     assert saved == expected
+    assert defaults_after_save == defaults_before_save
     assert "template_designer" not in saved
 
     second = main.TemplateDesignerApp()

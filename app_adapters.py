@@ -15,6 +15,7 @@ class FileIOAdapter:
       write_text(path, content) -> None
       read_json(path) -> decoded value
       write_json(path, data) -> None
+      write_json_atomic(path, data) -> None (replace only after complete write)
       exists(path) -> bool
       is_file(path) -> bool
       is_dir(path) -> bool
@@ -47,6 +48,9 @@ class FileIOAdapter:
 
     def write_json(self, path, data):
         return self._backend.write_json(path, data)
+
+    def write_json_atomic(self, path, data):
+        return self._backend.write_json_atomic(path, data)
 
     def exists(self, path):
         return self._backend.exists(path)

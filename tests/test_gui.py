@@ -1,7 +1,10 @@
 """Qt widget-level regression tests for the template designer GUI."""
 
+import json
 import os
+import shutil
 
+import appconfig
 import main
 from template_bundle import save_template_bundle
 
@@ -18,16 +21,19 @@ class FakeWebView(main.QWidget):
         self.last_base_url = base_url
 
 
-def make_window(qtbot, monkeypatch):
+def make_window(qtbot, monkeypatch, tmp_path):
     monkeypatch.setattr(main, "QWebEngineView", FakeWebView)
+    monkeypatch.setattr(appconfig, "APPDATA_DIRPATH", str(tmp_path / "test_appdata"))
+    for level in ("debug", "info", "warning", "error", "critical"):
+        monkeypatch.setattr(main.logmessages, level, lambda *args, **kwargs: None)
     window = main.TemplateDesignerApp()
     qtbot.addWidget(window)
     window.preview_timer.stop()
     return window
 
 
-def test_checkbox_selection_changes_processed_template(qtbot, monkeypatch):
-    window = make_window(qtbot, monkeypatch)
+def test_checkbox_selection_changes_processed_template(qtbot, monkeypatch, tmp_path):
+    window = make_window(qtbot, monkeypatch, tmp_path)
     source = (
         "<!-- VIDEO_TITLE_START --><h1>Title</h1><!-- VIDEO_TITLE_END -->"
         "<!-- VIDEO_DESCRIPTION_START --><p>Description</p><!-- VIDEO_DESCRIPTION_END -->"
@@ -47,7 +53,7 @@ def test_checkbox_selection_changes_processed_template(qtbot, monkeypatch):
 def test_save_button_writes_selected_html_and_editor_css(
     qtbot, monkeypatch, tmp_path
 ):
-    window = make_window(qtbot, monkeypatch)
+    window = make_window(qtbot, monkeypatch, tmp_path)
     monkeypatch.setattr(main, "__file__", str(tmp_path / "main.py"))
     monkeypatch.setattr(
         main.QInputDialog, "getText", lambda *args: ("GuiTest", True)
@@ -82,7 +88,7 @@ def test_save_button_writes_selected_html_and_editor_css(
 
 
 def test_load_button_restores_bundle_into_editors(qtbot, monkeypatch, tmp_path):
-    window = make_window(qtbot, monkeypatch)
+    window = make_window(qtbot, monkeypatch, tmp_path)
     bundle = save_template_bundle(
         str(tmp_path),
         "Reloaded",
@@ -106,7 +112,7 @@ def test_load_button_restores_bundle_into_editors(qtbot, monkeypatch, tmp_path):
 
 
 def test_preview_inlines_rendered_css_and_uses_bundle_base_url(qtbot, monkeypatch, tmp_path):
-    window = make_window(qtbot, monkeypatch)
+    window = make_window(qtbot, monkeypatch, tmp_path)
     bundle = save_template_bundle(
         str(tmp_path),
         "Preview",
@@ -132,7 +138,7 @@ def test_preview_inlines_rendered_css_and_uses_bundle_base_url(qtbot, monkeypatc
 def test_preview_preserves_javascript_and_resolves_css_relative_assets(
     qtbot, monkeypatch, tmp_path
 ):
-    window = make_window(qtbot, monkeypatch)
+    window = make_window(qtbot, monkeypatch, tmp_path)
     bundle = save_template_bundle(
         str(tmp_path),
         "AssetPreview",
@@ -169,3 +175,273 @@ def test_preview_preserves_javascript_and_resolves_css_relative_assets(
     assert expected_import_url in window.web_view.last_html
     assert '<script src="static/js/script.js"></script>' in window.web_view.last_html
     assert "<script></script>" not in window.web_view.last_html
+
+
+
+def test_checkbox_settings_are_saved_when_window_closes(qtbot, monkeypatch, tmp_path):
+    source_root = appconfig.BASE_DIRPATH
+    shutil.copytree(os.path.join(source_root, "default"), str(tmp_path / "default"))
+    shutil.copy2(os.path.join(source_root, "config.json"), str(tmp_path / "config.json"))
+
+    monkeypatch.setattr(main, "__file__", str(tmp_path / "main.py"))
+    monkeypatch.setattr(appconfig, "BASE_DIRPATH", str(tmp_path))
+    monkeypatch.setattr(
+        appconfig, "APPDATA_DIRPATH",
+        str(tmp_path / "PagerTemplateMaker_appdata"),
+    )
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    window.checkbox_video_description.setChecked(False)
+
+    window.close()
+
+    settings_path = (
+        tmp_path / "test_appdata" / "settings.json"
+    )
+    with open(str(settings_path), "r", encoding="utf-8") as stream:
+        saved = json.load(stream)
+    assert saved["video_description"] is False
+    with open(str(tmp_path / "config.json"), "r", encoding="utf-8") as stream:
+        assert json.load(stream)["video_description"] is True
+
+
+def test_failed_settings_migration_is_not_overwritten_on_window_close(
+    qtbot, monkeypatch, tmp_path
+):
+    appdata = tmp_path / "test_appdata"
+    appdata.mkdir()
+    settings_path = appdata / "settings.json"
+    original = {"comment_text": False, "future_setting": "keep"}
+    settings_path.write_text(json.dumps(original), encoding="utf-8")
+
+    def fail_atomic_write(self, path, data):
+        raise OSError("simulated migration write failure")
+
+    monkeypatch.setattr(
+        main.StandardFileIOBackend, "write_json_atomic", fail_atomic_write
+    )
+    monkeypatch.setattr(
+        main.QMessageBox, "warning", lambda *args: None
+    )
+    monkeypatch.setattr(appconfig, "APPDATA_DIRPATH", str(appdata))
+    window = make_window(qtbot, monkeypatch, tmp_path)
+
+    assert window.checkbox_comment_text.isChecked() is False
+    assert window.settings_manager.save_blocked is True
+
+    window.close()
+
+    with open(str(settings_path), "r", encoding="utf-8") as stream:
+        assert json.load(stream) == original
+
+
+
+def test_settings_read_failure_is_not_overwritten_on_window_close(
+    qtbot, monkeypatch, tmp_path
+):
+    appdata = tmp_path / "test_appdata"
+    appdata.mkdir()
+    settings_path = appdata / "settings.json"
+    original_text = '{"video_description": false, "future_setting": "keep"}'
+    settings_path.write_text(original_text, encoding="utf-8")
+
+    original_read_json = main.StandardFileIOBackend.read_json
+
+    def fail_user_settings_read(self, path):
+        if os.path.normcase(os.path.abspath(path)) == os.path.normcase(
+            os.path.abspath(str(settings_path))
+        ):
+            raise PermissionError("simulated settings read failure")
+        return original_read_json(self, path)
+
+    monkeypatch.setattr(
+        main.StandardFileIOBackend, "read_json", fail_user_settings_read
+    )
+    monkeypatch.setattr(main.QMessageBox, "warning", lambda *args: None)
+    monkeypatch.setattr(appconfig, "APPDATA_DIRPATH", str(appdata))
+    window = make_window(qtbot, monkeypatch, tmp_path)
+
+    assert window.settings_manager.save_blocked is True
+
+    window.close()
+
+    assert settings_path.read_text(encoding="utf-8") == original_text
+
+
+
+def test_close_retries_settings_save_after_transient_failure(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    save_attempts = []
+
+    def save_settings():
+        save_attempts.append(True)
+        return len(save_attempts) > 1
+
+    monkeypatch.setattr(window, "save_settings", save_settings)
+    monkeypatch.setattr(
+        window, "_ask_close_after_settings_save_failure", lambda: "retry"
+    )
+
+    assert window.close() is True
+    assert len(save_attempts) == 2
+
+
+def test_close_can_discard_unsaved_settings_after_save_failure(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    save_attempts = []
+    monkeypatch.setattr(
+        window, "save_settings",
+        lambda: save_attempts.append(True) and False,
+    )
+    monkeypatch.setattr(
+        window, "_ask_close_after_settings_save_failure", lambda: "discard"
+    )
+
+    assert window.close() is True
+    assert len(save_attempts) == 1
+
+
+def test_close_is_cancelled_when_user_does_not_choose_discard_or_retry(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    save_attempts = []
+    monkeypatch.setattr(
+        window, "save_settings",
+        lambda: save_attempts.append(True) and False,
+    )
+    monkeypatch.setattr(
+        window, "_ask_close_after_settings_save_failure", lambda: "cancel"
+    )
+
+    assert window.close() is False
+    assert len(save_attempts) == 1
+
+
+def test_close_does_not_retry_when_settings_are_blocked_for_file_protection(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    window.settings_manager.save_blocked = True
+
+    def unexpected_save():
+        raise AssertionError("blocked settings must not be saved on close")
+
+    monkeypatch.setattr(window, "save_settings", unexpected_save)
+
+    assert window.close() is True
+
+
+def test_close_retries_real_settings_save_after_transient_atomic_write_failure(
+    qtbot, monkeypatch, tmp_path
+):
+    appdata = tmp_path / "test_appdata"
+    appdata.mkdir()
+    settings_path = appdata / "settings.json"
+
+    with open(os.path.join(appconfig.BASE_DIRPATH, "config.json"), "r", encoding="utf-8") as stream:
+        defaults = json.load(stream)
+    original_settings = dict(defaults)
+    original_settings["future_setting"] = {"preserve": True}
+    settings_path.write_text(
+        json.dumps(original_settings), encoding="utf-8"
+    )
+
+    original_atomic_write = main.StandardFileIOBackend.write_json_atomic
+    write_attempts = []
+    selected_buttons = []
+
+    def fail_once_then_write(self, path, data):
+        write_attempts.append(path)
+        if len(write_attempts) == 1:
+            raise OSError("simulated transient atomic write failure")
+        return original_atomic_write(self, path, data)
+
+    def choose_retry_button(dialog):
+        for button in dialog.buttons():
+            if button.text() == "再試行":
+                selected_buttons.append(button.text())
+                button.click()
+                return 0
+        raise AssertionError("retry button was not present in the close dialog")
+
+    monkeypatch.setattr(appconfig, "APPDATA_DIRPATH", str(appdata))
+    monkeypatch.setattr(
+        main.StandardFileIOBackend,
+        "write_json_atomic",
+        fail_once_then_write,
+    )
+    monkeypatch.setattr(main.QMessageBox, "warning", lambda *args: None)
+    monkeypatch.setattr(main.QMessageBox, "exec_", choose_retry_button)
+
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    assert window.settings_manager.save_blocked is False
+    window.checkbox_video_description.setChecked(False)
+
+    assert window.close() is True
+
+    assert len(write_attempts) == 2
+    assert selected_buttons == ["再試行"]
+    with open(str(settings_path), "r", encoding="utf-8") as stream:
+        saved_settings = json.load(stream)
+    assert saved_settings["video_description"] is False
+    assert saved_settings["future_setting"] == {"preserve": True}
+
+
+
+def test_first_run_settings_creation_failure_can_retry_on_close(
+    qtbot, monkeypatch, tmp_path
+):
+    appdata = tmp_path / "test_appdata"
+    settings_path = appdata / "settings.json"
+    original_atomic_write = main.StandardFileIOBackend.write_json_atomic
+    write_attempts = []
+    warnings = []
+    selected_buttons = []
+
+    def fail_twice_then_write(self, path, data):
+        write_attempts.append(path)
+        if len(write_attempts) <= 2:
+            raise OSError("simulated transient first-run settings write failure")
+        return original_atomic_write(self, path, data)
+
+    def choose_retry_button(dialog):
+        for button in dialog.buttons():
+            if button.text() == "再試行":
+                selected_buttons.append(button.text())
+                button.click()
+                return 0
+        raise AssertionError("retry button was not present in the close dialog")
+
+    monkeypatch.setattr(appconfig, "APPDATA_DIRPATH", str(appdata))
+    monkeypatch.setattr(
+        main.StandardFileIOBackend,
+        "write_json_atomic",
+        fail_twice_then_write,
+    )
+    monkeypatch.setattr(
+        main.QMessageBox, "warning",
+        lambda *args: warnings.append(args[2] if len(args) > 2 else ""),
+    )
+    monkeypatch.setattr(main.QMessageBox, "exec_", choose_retry_button)
+
+    window = make_window(qtbot, monkeypatch, tmp_path)
+
+    assert window.settings_manager.save_blocked is False
+    assert not settings_path.exists()
+    assert any("終了時に保存を再試行します" in message for message in warnings)
+
+    window.checkbox_video_description.setChecked(False)
+
+    assert window.close() is True
+
+    assert len(write_attempts) == 3
+    assert selected_buttons == ["再試行"]
+    assert settings_path.exists()
+    with open(str(settings_path), "r", encoding="utf-8") as stream:
+        saved_settings = json.load(stream)
+    assert saved_settings["video_description"] is False
+    assert window.settings_manager.last_error is None

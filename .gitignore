@@ -27,30 +27,39 @@ env/
 
 # Build artifacts
 build/
+
 # PyInstallerの出力ディレクトリなど
 dist/
+
 # PyInstallerのSPECファイル
 # *.spec
 
 # Pytest
 .pytest_cache/
+
 # コンソール出力ログテキスト
 pytest_log_*.txt
 
 # application template
 # YoutubeRAW取得JSONファイルの開発者用データ格納
 dev/real-data/
+
 # アプリケーションの設定用ファイル
-*settings.json
-*config.json
+settings.json
+config.json
+
 # アプリケーションのログ出力ファイルと永続データ
+*_appdata/
 *.log
 PagerTemplateMaker_appdata/
+
 # アプリケーションが取得したデータ群など
 rawdata/
+custom_template_output/
 
 # documents
 # テキストエディタの自動バックアップ
 *.BAK*
+
 # ConEmuのスタックダンプ出力ファイル（統合ターミナルソフト）
 *.stackdump
