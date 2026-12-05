@@ -265,3 +265,71 @@ def test_settings_read_failure_is_not_overwritten_on_window_close(
     window.close()
 
     assert settings_path.read_text(encoding="utf-8") == original_text
+
+
+
+def test_close_retries_settings_save_after_transient_failure(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    save_attempts = []
+
+    def save_settings():
+        save_attempts.append(True)
+        return len(save_attempts) > 1
+
+    monkeypatch.setattr(window, "save_settings", save_settings)
+    monkeypatch.setattr(
+        window, "_ask_close_after_settings_save_failure", lambda: "retry"
+    )
+
+    assert window.close() is True
+    assert len(save_attempts) == 2
+
+
+def test_close_can_discard_unsaved_settings_after_save_failure(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    save_attempts = []
+    monkeypatch.setattr(
+        window, "save_settings",
+        lambda: save_attempts.append(True) and False,
+    )
+    monkeypatch.setattr(
+        window, "_ask_close_after_settings_save_failure", lambda: "discard"
+    )
+
+    assert window.close() is True
+    assert len(save_attempts) == 1
+
+
+def test_close_is_cancelled_when_user_does_not_choose_discard_or_retry(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    save_attempts = []
+    monkeypatch.setattr(
+        window, "save_settings",
+        lambda: save_attempts.append(True) and False,
+    )
+    monkeypatch.setattr(
+        window, "_ask_close_after_settings_save_failure", lambda: "cancel"
+    )
+
+    assert window.close() is False
+    assert len(save_attempts) == 1
+
+
+def test_close_does_not_retry_when_settings_are_blocked_for_file_protection(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    window.settings_manager.save_blocked = True
+
+    def unexpected_save():
+        raise AssertionError("blocked settings must not be saved on close")
+
+    monkeypatch.setattr(window, "save_settings", unexpected_save)
+
+    assert window.close() is True
