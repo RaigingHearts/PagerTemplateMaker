@@ -32,6 +32,28 @@ def make_window(qtbot, monkeypatch, tmp_path):
     return window
 
 
+def test_operation_logs_cover_preview_and_dev_case_detection(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    messages = []
+    monkeypatch.setattr(main.logmessages, "info", messages.append)
+    monkeypatch.setattr(
+        main, "detect_dev_cases",
+        lambda *args, **kwargs: {
+            "valid_cases": [], "invalid_cases": [], "errors": [], "case_data": {}
+        },
+    )
+
+    window.refresh_dev_cases()
+    window._do_update_preview()
+
+    assert any("[DEV-CASE] event=detect_complete" in m for m in messages)
+    assert any("[DEV-CASE] event=selection_restored" in m for m in messages)
+    assert any("[PREVIEW] event=start source=normal" in m for m in messages)
+    assert any("[PREVIEW] event=render_submitted source=normal" in m for m in messages)
+
+
 def test_checkbox_selection_changes_processed_template(qtbot, monkeypatch, tmp_path):
     window = make_window(qtbot, monkeypatch, tmp_path)
     source = (
