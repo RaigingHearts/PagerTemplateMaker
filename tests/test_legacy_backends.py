@@ -53,7 +53,7 @@ class StandardFileIOBackendTests(unittest.TestCase):
         original = {"version": 1}
         self.backend.write_json(self.path, original)
 
-        with mock.patch("legacy_backends.os.replace", side_effect=OSError("replace failed")):
+        with mock.patch("modules.foundation.legacy_backends.os.replace", side_effect=OSError("replace failed")):
             with self.assertRaisesRegex(OSError, "replace failed"):
                 self.backend.write_json_atomic(self.path, {"version": 2})
 
