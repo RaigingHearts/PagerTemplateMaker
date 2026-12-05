@@ -13,5 +13,9 @@ def read_json_file(path, file_io=None):
     FileNotFoundError, JSONDecodeError, UnicodeDecodeError, and other OSError
     exceptions intentionally propagate from the underlying file-I/O backend.
     """
-    io = file_io or FileIOAdapter(StandardFileIOBackend())
+    io = (
+        file_io
+        if file_io is not None
+        else FileIOAdapter(StandardFileIOBackend())
+    )
     return io.read_json(path)

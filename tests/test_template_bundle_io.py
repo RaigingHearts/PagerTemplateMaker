@@ -26,6 +26,11 @@ class RecordingFileIOBackend(StandardFileIOBackend):
         return super().read_text(path)
 
 
+class FalseyFileIOAdapter(FileIOAdapter):
+    def __bool__(self):
+        return False
+
+
 class TemplateBundleFileIOTests(unittest.TestCase):
     def test_load_uses_injected_file_io_for_checks_and_text_reads(self):
         with tempfile.TemporaryDirectory() as root:
@@ -53,6 +58,23 @@ class TemplateBundleFileIOTests(unittest.TestCase):
             self.assertIn(("is_file", css_path), backend.calls)
             self.assertIn(("read_text", css_path), backend.calls)
             self.assertIn(("is_dir", os.path.join(bundle, "static")), backend.calls)
+
+    def test_load_uses_falsey_injected_file_io_adapter(self):
+        with tempfile.TemporaryDirectory() as bundle:
+            html_path = os.path.join(bundle, "template.html")
+            with open(html_path, "w", encoding="utf-8") as stream:
+                stream.write("<p>HTML</p>")
+
+            backend = RecordingFileIOBackend()
+            file_io = FalseyFileIOAdapter(backend)
+
+            self.assertFalse(bool(file_io))
+            html, css, static = load_template_bundle(bundle, file_io=file_io)
+
+            self.assertEqual(html, "<p>HTML</p>")
+            self.assertEqual(css, "")
+            self.assertIsNone(static)
+            self.assertIn(("read_text", html_path), backend.calls)
 
     def test_load_without_injected_adapter_uses_default_file_io_backend(self):
         with tempfile.TemporaryDirectory() as bundle:

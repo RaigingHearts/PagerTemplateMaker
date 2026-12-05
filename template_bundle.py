@@ -143,7 +143,11 @@ def save_template_bundle(output_root, base_name, html_content, css_content,
 
 def load_template_bundle(bundle_path, file_io=None):
     """Load a bundle through the generic file API, including its default backend."""
-    io = file_io or FileIOAdapter(StandardFileIOBackend())
+    io = (
+        file_io
+        if file_io is not None
+        else FileIOAdapter(StandardFileIOBackend())
+    )
 
     if not io.is_dir(bundle_path):
         raise ValueError("テンプレートセットのフォルダではありません。")
