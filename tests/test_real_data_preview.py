@@ -125,3 +125,18 @@ def test_rejects_ambiguous_input_files(tmp_path):
     (folder / "video_info_raw_extra.json").write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError, match="1ファイル必要"):
         load_real_data_preview(str(folder), io())
+
+
+
+def test_combines_multiple_reply_responses_for_one_parent(tmp_path):
+    folder = make_dataset(tmp_path, groups=[{
+        "parent_id": "thread-2",
+        "raw_responses": [
+            {"items": [comment("reply-a", "channel", parent="thread-2")]},
+            {"items": [comment("reply-b", "channel", parent="thread-2")]},
+        ],
+    }])
+    context = load_real_data_preview(str(folder), io())
+    assert [reply["id"] for reply in context["comments"][1]["replies"]] == [
+        "reply-a", "reply-b"
+    ]
