@@ -206,3 +206,66 @@ def test_diagnostic_logging_is_opt_in_and_reports_processing_stages(
     assert any("親コメント照合完了" in message for message in messages)
     assert any("返信処理完了" in message for message in messages)
     assert any("プレビュー読み込み完了" in message for message in messages)
+
+
+
+def test_rejects_top_level_comment_video_id_mismatch(tmp_path):
+    pages = [{"items": [{
+        "id": "thread-1",
+        "snippet": {
+            "videoId": "video", "channelId": "channel",
+            "topLevelComment": comment(
+                "thread-1", "channel", video="other"
+            ),
+        },
+    }]}]
+    folder = make_dataset(tmp_path, pages=pages, groups=[])
+    with pytest.raises(ValueError, match="topLevelComment.*videoId"):
+        load_real_data_preview(str(folder), io())
+
+
+def test_rejects_embedded_reply_video_id_mismatch(tmp_path):
+    pages = [{"items": [{
+        "id": "thread-1",
+        "snippet": {
+            "videoId": "video", "channelId": "channel",
+            "topLevelComment": comment(
+                "thread-1", "channel", video="video"
+            ),
+        },
+        "replies": {
+            "comments": [
+                comment("embedded", "channel", video="other", parent="thread-1")
+            ]
+        },
+    }]}]
+    folder = make_dataset(tmp_path, pages=pages, groups=[])
+    with pytest.raises(ValueError, match="embedded reply.*videoId"):
+        load_real_data_preview(str(folder), io())
+
+
+def test_accepts_external_reply_without_video_id(tmp_path):
+    folder = make_dataset(tmp_path, groups=[{
+        "parent_id": "thread-2",
+        "raw_responses": [{
+            "items": [comment("reply-without-video", "channel", parent="thread-2")]
+        }],
+    }])
+    context = load_real_data_preview(str(folder), io())
+    assert [reply["id"] for reply in context["comments"][1]["replies"]] == [
+        "reply-without-video"
+    ]
+
+
+def test_rejects_external_reply_video_id_mismatch(tmp_path):
+    folder = make_dataset(tmp_path, groups=[{
+        "parent_id": "thread-2",
+        "raw_responses": [{
+            "items": [
+                comment("reply-wrong-video", "channel", video="other",
+                        parent="thread-2")
+            ]
+        }],
+    }])
+    with pytest.raises(ValueError, match="reply-wrong-video.*videoId"):
+        load_real_data_preview(str(folder), io())
