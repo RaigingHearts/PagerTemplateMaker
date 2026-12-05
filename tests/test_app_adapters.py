@@ -21,6 +21,9 @@ class FileBackend:
     def write_json(self, path, data):
         self.calls.append(("write_json", path, data))
 
+    def write_json_atomic(self, path, data):
+        self.calls.append(("write_json_atomic", path, data))
+
     def exists(self, path):
         self.calls.append(("exists", path))
         return True
@@ -63,6 +66,7 @@ class FileIOAdapterTests(unittest.TestCase):
         adapter.write_text("sample.txt", "content")
         self.assertEqual(adapter.read_json("sample.json"), {"loaded": True})
         adapter.write_json("sample.json", payload)
+        adapter.write_json_atomic("sample.json", payload)
         self.assertTrue(adapter.exists("sample.txt"))
         self.assertTrue(adapter.is_file("sample.txt"))
         self.assertTrue(adapter.is_dir("sample-dir"))
@@ -76,6 +80,7 @@ class FileIOAdapterTests(unittest.TestCase):
                 ("write_text", "sample.txt", "content"),
                 ("read_json", "sample.json"),
                 ("write_json", "sample.json", payload),
+                ("write_json_atomic", "sample.json", payload),
                 ("exists", "sample.txt"),
                 ("is_file", "sample.txt"),
                 ("is_dir", "sample-dir"),
