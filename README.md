@@ -93,3 +93,16 @@ GUI中央の「開発用プレビューケース」から、同梱 dev/ 直下�
 ## 実データRAWプレビュー
 
 `dev/real-data/<dataset-directory>/` に動画・チャンネル・コメント・返信の4種類のRAW JSONを配置し、GUIの「実データプレビュー」から選択できます。コメントは全ページを統合し、分離された返信は親コメントIDで結合します。生成済み `index.html` / `static/` は比較資料として扱い、Makerは変更しません。配置契約と確認手順は [docs/real-data-preview.md](docs/real-data-preview.md) を参照してください。
+
+
+## Pythonモジュール構成
+
+アプリケーションのPython実装は、ルート直下の `main.py` を起動入口とし、再利用可能な処理を `modules/` 以下の機能別パッケージへ分類しています。
+
+- `modules/foundation/`: アプリケーションパス、設定管理、I/Oアダプター、JSON読込、ログ
+- `modules/preview/`: 開発ケース検出、プレビュー用データ変換、実データRAWプレビュー
+- `modules/templates/`: テンプレートマーカー処理、テンプレートセットの保存・読込
+
+`default/`、`dev/`、`config.json`、`custom_template_output/`、`PagerTemplateMaker_appdata/` は従来どおりアプリケーションルートを基準に扱います。通常実行時の基準ディレクトリはパッケージ内の `appconfig.py` の配置からプロジェクトルートを解決し、凍結実行時は実行ファイルの配置ディレクトリを使用します。
+
+ルート直下の旧モジュール名ファイルは、既存テストや外部スクリプトとの互換性を保つための薄い互換エントリです。アプリ本体の新規importは `modules.*` を使用します。
