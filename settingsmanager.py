@@ -41,8 +41,7 @@ class SettingsManager:
         except Exception as error:
             self.defaults_error = error
             logmessages.error(
-                "既定設定を読み込めません。呼び出し元の初期値を使用します: {}".format(error),
-                exc_info=True,
+                "[SETTINGS] event=defaults_load_failed error={}".format(type(error).__name__),
             )
             return dict(fallback)
 
@@ -61,11 +60,10 @@ class SettingsManager:
             # save_blockedにはせず、終了時の保存処理で再試行できるようにします。
             self.last_error = error
             logmessages.error(
-                "初回ユーザー設定を作成できません。終了時の保存で再試行できます: {}".format(error),
-                exc_info=True,
+                "[SETTINGS] event=initial_create_failed error={}".format(type(error).__name__),
             )
             return defaults
-        logmessages.info("初回ユーザー設定を作成しました: {}".format(self.user_settings_path))
+        logmessages.info("[SETTINGS] event=initial_create_complete")
         return defaults
 
     def load_settings(self, namespace, fallback_defaults):
@@ -97,8 +95,7 @@ class SettingsManager:
             self.last_error = error
             self._settings = dict(defaults)
             logmessages.error(
-                "ユーザー設定を読み込めません。既定値で起動し、元ファイルを保全します: {}".format(error),
-                exc_info=True,
+                "[SETTINGS] event=load_failed error={}".format(type(error).__name__),
             )
             return defaults
 
@@ -117,8 +114,7 @@ class SettingsManager:
                 self.save_blocked = True
                 self.last_error = error
                 logmessages.error(
-                    "ユーザー設定への既定値補完に失敗しました。元ファイルを保全し、自動保存を停止します: {}".format(error),
-                    exc_info=True,
+                    "[SETTINGS] event=defaults_migration_failed error={}".format(type(error).__name__),
                 )
                 return merged
 
