@@ -8,17 +8,19 @@ Issue #9 の検証では、テスト件数だけでなく、GUI実操作・テ�
 
 ## 自動テスト
 
-### 現在の基準結果
+### 統合後の最新結果（2026-12-05）
 
 | 項目 | 結果 |
 |---|---|
 | 実行日 | 2026-12-05 |
-| 実行環境 | Windows 7 / Python 3.8.10 |
+| 対象ブランチ | `feature/issue-9-regression-validation` |
+| 対象コミット | `e4aec554f8ecec2e4e0d0c7659366e4d3d2feb31`（PR #19 Merge commit） |
+| 実行環境 | Windows 7 / Python 3.8.10 / PyQt5 5.15.11 |
 | コマンド | `python -m pytest -v` |
-| 結果 | **152 passed in 16.28s** |
+| 結果 | **171 passed in 5.00s**（失敗・スキップなし） |
 | 実行者 | 開発者によるローカル実行 |
 
-この結果は Issue #9 の作業開始時点の基準値であり、この文書の追加・CI設定変更後の再実行結果を意味しない。
+この結果は PR #19 の統合後に利用者がローカル実行した全171件の結果である。Issue #18 の実データRAWプレビュー関連テストを含む統合ブランチ全体で合格した。
 
 ### 主なテスト領域
 
@@ -29,6 +31,7 @@ Issue #9 の検証では、テスト件数だけでなく、GUI実操作・テ�
 | 共通I/O | `test_app_adapters.py`, `test_main_io_adapters.py`, `test_legacy_backends.py` | アダプター経由のファイル操作と既存バックエンド互換 |
 | JSON・プレビュー | `test_json_reader.py`, `test_preview_data.py`, `test_preview_sample.py` | JSON読み込み、通常プレビュー用データ |
 | 開発用ケース | `test_dev_case_detector.py`, `test_dev_case_detector_io.py`, `test_dev_case_preview_ui.py` | ケース検出、無効ケース、切替、通常プレビューへの復帰 |
+| 実データRAWプレビュー | `test_real_data_preview.py`, `test_real_data_preview_ui.py` | RAWデータ検出・検証、全コメントページ、返信統合・重複排除、動画ID整合性、診断ログ、UI状態保持 |
 | 表示項目 | `test_template_markers.py`, `test_gui.py` | 表示マーカー処理とチェックボックス連動 |
 | テンプレートセット | `test_template_bundle.py`, `test_template_bundle_io.py`, `test_gui.py` | HTML/CSS/static資産の保存・読込、上書き、失敗時の復元 |
 | 統合 | `test_stage2_integration.py` | GUI・アダプター・テンプレートセットの連携 |
