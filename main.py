@@ -599,7 +599,6 @@ class TemplateDesignerApp(QMainWindow):
 
     def load_settings(self):
         """既定値とappdata内のユーザー設定を統合して読み込む"""
-        user_settings_filepath = os.path.join(appconfig.APPDATA_DIRPATH, 'settings.json')
         try:
             fallback_defaults = {key: True for key in self.get_settings()}
             settings = self.config_store.load_settings(fallback_defaults)
