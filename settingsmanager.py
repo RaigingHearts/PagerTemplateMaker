@@ -57,10 +57,11 @@ class SettingsManager:
             self._file_io.ensure_directory(os.path.dirname(self.user_settings_path))
             self._file_io.write_json_atomic(self.user_settings_path, defaults)
         except Exception as error:
-            self.save_blocked = True
+            # 初回作成時は保護すべき既存ユーザーファイルがありません。
+            # save_blockedにはせず、終了時の保存処理で再試行できるようにします。
             self.last_error = error
             logmessages.error(
-                "初回ユーザー設定を作成できません。自動保存を停止します: {}".format(error),
+                "初回ユーザー設定を作成できません。終了時の保存で再試行できます: {}".format(error),
                 exc_info=True,
             )
             return defaults
@@ -137,3 +138,4 @@ class SettingsManager:
         updated.update(settings)
         self._file_io.write_json_atomic(self.user_settings_path, updated)
         self._settings = updated
+        self.last_error = None
