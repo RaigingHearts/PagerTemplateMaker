@@ -29,14 +29,16 @@ def _assert_base_directory_for_execution_mode(monkeypatch, frozen, executable):
             if frozen:
                 expected_base = os.path.dirname(os.path.abspath(executable))
             else:
-                expected_base = os.path.dirname(os.path.dirname(os.path.abspath(appconfig.__file__)))
+                expected_base = os.path.abspath(
+                    os.path.join(os.path.dirname(appconfig.__file__), "..", "..")
+                )
             assert appconfig.BASE_DIRPATH == expected_base
     finally:
         # Restore module constants after the patched sys attributes are removed.
         importlib.reload(appconfig)
 
 
-def test_base_directory_uses_module_directory_for_normal_execution(monkeypatch):
+def test_base_directory_uses_application_root_for_normal_execution(monkeypatch):
     executable = os.path.abspath(
         os.path.join(os.path.dirname(appconfig.__file__), "runtime", "python.exe")
     )
