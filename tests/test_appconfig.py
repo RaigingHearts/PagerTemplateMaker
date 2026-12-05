@@ -3,7 +3,7 @@ import importlib
 import os
 import sys
 
-import appconfig
+from modules.foundation import appconfig
 
 
 def test_application_identity_is_defined():
@@ -29,7 +29,7 @@ def _assert_base_directory_for_execution_mode(monkeypatch, frozen, executable):
             if frozen:
                 expected_base = os.path.dirname(os.path.abspath(executable))
             else:
-                expected_base = os.path.dirname(os.path.abspath(appconfig.__file__))
+                expected_base = os.path.dirname(os.path.dirname(os.path.abspath(appconfig.__file__)))
             assert appconfig.BASE_DIRPATH == expected_base
     finally:
         # Restore module constants after the patched sys attributes are removed.

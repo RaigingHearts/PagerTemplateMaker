@@ -3,7 +3,7 @@
 import logging
 import os
 
-import appconfig
+from modules.foundation import appconfig
 import loggerconfig
 import logmessages
 import pytest
