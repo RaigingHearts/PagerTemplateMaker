@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ video.snippet.title if video else 'コメント表示ページ' }}</title>
+    <link rel="stylesheet" href="{{ static_url('css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <h1 class="header-title">YouTube コメントページ</h1>
+        </header>
+
+        {% if video %}
+        <section class="video-info-section">
+            <div class="video-card">
+                <!-- VIDEO_TITLE_START -->
+                <h2 class="video-title">{{ video.snippet.title if video else '動画タイトルがありません' }}</h2>
+                <!-- VIDEO_TITLE_END -->
+                <div class="channel-card">
+                    <table><tbody><tr>
+                        <td>
+                            <!-- CHANNEL_ICON_START -->
+                            {% if video.snippet.channelThumbnailUrl %}<img src="{{ video.snippet.channelThumbnailUrl }}"
+                            alt="チャンネルアイコン" class="channel-icon"
+                            onerror="this.onerror=null;this.src='https://placehold.co/60x60/cccccc/ffffff?text=No+Icon';">
+                            {% endif %}
+                            <!-- CHANNEL_ICON_END -->
+                        </td>
+                        <!-- VIDEO_META_START -->
+                        <td><strong>{{ video.snippet.channelTitle }}</strong></td>
+                        <!-- VIDEO_META_END -->
+                    </tr></tbody></table>
+                </div>
+                <!-- VIDEO_THUMBNAIL_START -->
+                {% if video.snippet.thumbnails.high.url %}
+                <div class="video-thumbnail-container">
+                    <img src="{{ video.snippet.thumbnails.high.url }}"
+                    alt="動画サムネイル" class="video-thumbnail"
+                    onerror="this.onerror=null;this.src='https://placehold.co/480x270/cccccc/ffffff?text=No+Thumbnail';">
+                </div>
+                {% endif %}
+                <!-- VIDEO_THUMBNAIL_END -->
+                <!-- VIDEO_DESCRIPTION_START -->
+                {% if video.snippet.description %}
+                <div class="video-description">
+                    <h3>動画説明</h3>
+                    <p>{{ video.snippet.description }}</p>
+                </div>
+                {% endif %}
+                <!-- VIDEO_DESCRIPTION_END -->
+                <!-- VIDEO_META_START -->
+                <div class="video-meta">
+                    <p>公開日時: {{ video.snippet.publishedAt }}</p>
+                </div>
+                <!-- VIDEO_META_END -->
+                </div>
+        </section>
+        {% endif %}
+
+        <section class="comments-section">
+            <h2>コメント</h2>
+            {% if comments %}
+            <div class="comment-list">
+                {% for comment in comments %}
+                <div class="comment-thread">
+                    <div class="comment-card main-comment">
+                        <!-- COMMENT_AUTHOR_START -->
+                        <p class="comment-author">{{ comment.authorDisplayName }}</p>
+                        <!-- COMMENT_AUTHOR_END -->
+                        <!-- COMMENT_TEXT_START -->
+                        <p class="comment-text">{{ comment.textDisplay }}</p>
+                        <!-- COMMENT_TEXT_END -->
+                        <!-- COMMENT_META_START -->
+                        <span class="comment-meta">
+                            投稿日時: {{ comment.publishedAt }} |
+                            いいね: {{ comment.likeCount }} <span class="heart-icon">&#x2764;</span>
+                        </span>
+                        <!-- COMMENT_META_END -->
+                        </div>
+                    {% if comment.replies %}
+                    <div class="replies-container">
+                        {% for reply in comment.replies %}
+                        <div class="comment-card reply-comment">
+                            <!-- REPLY_AUTHOR_START -->
+                            <p class="comment-author">{{ reply.authorDisplayName }} (返信)</p>
+                            <!-- REPLY_AUTHOR_END -->
+                            <!-- REPLY_TEXT_START -->
+                            <p class="comment-text">{{ reply.textDisplay }}</p>
+                            <!-- REPLY_TEXT_END -->
+                            <!-- REPLY_META_START -->
+                            <span class="comment-meta">
+                                投稿日時: {{ reply.publishedAt }} |
+                                いいね: {{ reply.likeCount }} <span class="heart-icon">&#x2764;</span>
+                            </span>
+                            <!-- REPLY_META_END -->
+                            </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="no-comments">コメントはありません。</p>
+            {% endif %}
+        </section>
+    </div>
+
+    <footer>
+        <p>&copy; 2025 YouTube Comments Pager</p>
+    </footer>
+
+</body>
+</html>
