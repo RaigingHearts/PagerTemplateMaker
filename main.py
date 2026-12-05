@@ -223,6 +223,11 @@ class TemplateDesignerApp(QMainWindow):
         self.real_data_group = QGroupBox("実データプレビュー")
         self.real_data_layout = QVBoxLayout()
         self.real_data_group.setLayout(self.real_data_layout)
+        self.real_data_diagnostic_checkbox = QCheckBox("詳細ログを出力")
+        self.real_data_diagnostic_checkbox.setToolTip(
+            "実データプレビューの読み込み・検証・返信結合の処理経過をコンソールとログファイルに出力します。"
+        )
+        self.real_data_layout.addWidget(self.real_data_diagnostic_checkbox)
         self.real_data_selector = QComboBox()
         self.real_data_selector.addItem("データセットを選択", None)
         self.real_data_layout.addWidget(self.real_data_selector)
@@ -339,7 +344,10 @@ class TemplateDesignerApp(QMainWindow):
     def refresh_real_data_sets(self):
         """実データルート直下のデータセットフォルダーを再検出する。"""
         previous_path = self.real_data_selector.currentData()
-        result = discover_real_data_sets(self.real_data_root, self.file_io)
+        result = discover_real_data_sets(
+            self.real_data_root, self.file_io,
+            diagnostic=self.real_data_diagnostic_checkbox.isChecked(),
+        )
         self.real_data_result = result
         self.real_data_selector.blockSignals(True)
         self.real_data_selector.clear()
@@ -372,7 +380,10 @@ class TemplateDesignerApp(QMainWindow):
             QMessageBox.warning(self, "実データプレビュー", "先に実データセットを選択してください。")
             return
         try:
-            context = load_real_data_preview(dataset_path, self.file_io)
+            context = load_real_data_preview(
+                dataset_path, self.file_io,
+                diagnostic=self.real_data_diagnostic_checkbox.isChecked(),
+            )
         except (OSError, ValueError) as error:
             logmessages.error("実データプレビューの読み込みに失敗しました: {}".format(error), exc_info=True)
             QMessageBox.warning(self, "実データ読み込みエラー", str(error))
