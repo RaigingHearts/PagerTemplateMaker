@@ -21,7 +21,7 @@ def write_dataset(root):
         "comments_raw_video.json": [{"items": [{"id": "thread", "snippet": {
             "videoId": video, "channelId": channel,
             "topLevelComment": {"id": "thread", "snippet": {
-                "channelId": channel, "authorDisplayName": "Author",
+                "channelId": channel, "videoId": video, "authorDisplayName": "Author",
                 "textDisplay": "Real comment", "publishedAt": "2026-01-01T00:00:00Z",
                 "likeCount": 0}}}}]}],
         "comment_replies_raw_video.json": [],
