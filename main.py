@@ -625,7 +625,6 @@ class TemplateDesignerApp(QMainWindow):
 
     def save_settings(self):
         """現在のチェックボックス状態をappdata内のユーザー設定へ保存する"""
-        user_settings_filepath = os.path.join(appconfig.APPDATA_DIRPATH, 'settings.json')
         settings = self.get_settings()
         try:
             self.config_store.save_settings(settings)
