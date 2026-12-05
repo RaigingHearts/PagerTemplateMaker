@@ -169,7 +169,26 @@ def load_real_data_preview(dataset_dir, file_io):
                     _require(reply_id not in seen_embedded, "埋め込み返信IDが重複しています: {}".format(reply_id))
                     seen_embedded.add(reply_id)
 
-    seen_reply_ids = set(seen_embedded)
+    # Reply IDs may be present in both comments.list embedded replies and
+    # commentThreads.list replies. Compare their semantic payloads rather than
+    # transport metadata (etag / snippet.videoId).
+    def comparable_reply(reply):
+        value = copy.deepcopy(reply)
+        value.pop("etag", None)
+        value.get("snippet", {}).pop("videoId", None)
+        return value
+
+    reply_records = {}
+    for thread in threads.values():
+        top_id = thread["snippet"]["topLevelComment"]["id"]
+        for reply in thread.get("replies", {}).get("comments", []):
+            reply_records[reply["id"]] = {
+                "parent_id": top_id,
+                "record": comparable_reply(reply),
+                "source": "embedded",
+            }
+
+    seen_external_reply_ids = set()
     parent_groups = set()
     for group_index, group in enumerate(groups):
         label = "返信RAW group {}".format(group_index + 1)
@@ -195,8 +214,24 @@ def load_real_data_preview(dataset_dir, file_io):
             for reply_index, reply in enumerate(response["items"]):
                 reply_label = "{} item {}".format(response_label, reply_index + 1)
                 reply_id = _validate_comment(reply, reply_label, channel_id, parent_id)
-                _require(reply_id not in seen_reply_ids, "返信IDが重複しています: {}".format(reply_id))
-                seen_reply_ids.add(reply_id)
+                _require(reply_id not in seen_external_reply_ids,
+                         "返信RAW内で返信IDが重複しています: {}".format(reply_id))
+                seen_external_reply_ids.add(reply_id)
+
+                existing = reply_records.get(reply_id)
+                if existing is not None:
+                    _require(existing["parent_id"] == canonical_parent_id,
+                             "同じ返信IDが異なる親コメントに属しています: {}".format(reply_id))
+                    _require(existing["record"] == comparable_reply(reply),
+                             "同じ返信IDの返信内容が取得経路間で一致しません: {}".format(reply_id))
+                    # Identical reply already supplied by the embedded source.
+                    continue
+
+                reply_records[reply_id] = {
+                    "parent_id": canonical_parent_id,
+                    "record": comparable_reply(reply),
+                    "source": "external",
+                }
                 target["comments"].append(reply)
     return build_preview_context(
         video, normalized, channel,
