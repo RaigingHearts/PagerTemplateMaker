@@ -487,13 +487,17 @@ class TemplateDesignerApp(QMainWindow):
             self.set_settings(settings)
             logmessages.info("ユーザー設定を {} から読み込みました。".format(user_settings_filepath))
             if self.settings_manager and self.settings_manager.last_error:
-                QMessageBox.warning(
-                    self, "設定読み込みエラー",
-                    "設定の読み込みまたは移行に問題があったため、安全な値で起動しました。\n"
-                    "元のファイルは保全し、このセッションでは自動保存を停止します。\n{}".format(
-                        self.settings_manager.last_error
-                    ),
-                )
+                if self.settings_manager.save_blocked:
+                    warning_text = (
+                        "設定の読み込みまたは移行に問題があったため、安全な値で起動しました。\n"
+                        "元のファイルは保全し、このセッションでは自動保存を停止します。\n{}"
+                    ).format(self.settings_manager.last_error)
+                else:
+                    warning_text = (
+                        "初回ユーザー設定ファイルを作成できませんでした。\n"
+                        "このセッションの終了時に保存を再試行します。\n{}"
+                    ).format(self.settings_manager.last_error)
+                QMessageBox.warning(self, "設定読み込みエラー", warning_text)
         except json.JSONDecodeError:
             logmessages.error("ユーザー設定 {} のJSON形式が不正です。".format(user_settings_filepath))
             QMessageBox.warning(self, "設定読み込みエラー", "設定ファイルのJSON形式が不正です。")
