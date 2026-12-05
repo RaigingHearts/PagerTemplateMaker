@@ -48,6 +48,8 @@ def test_real_data_preview_preserves_editors_toggles_and_template_refs(
     dataset = write_dataset(root)
     window.real_data_root = str(root)
     window.refresh_real_data_sets()
+    # 実際のGUIと同様、読込前に対象データセットを明示的に選択する。
+    window.real_data_selector.setCurrentIndex(1)
     html, css = "{{ video.snippet.title }}", "main { color: teal; }"
     window.html_editor.setPlainText(html)
     window.css_editor.setPlainText(css)
