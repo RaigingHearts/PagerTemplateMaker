@@ -171,6 +171,9 @@ def load_real_data_preview(dataset_dir, file_io, diagnostic=False):
         label = "コメントRAW page {}".format(page_index + 1)
         _require(isinstance(page, dict) and isinstance(page.get("items"), list),
                  "{} のitems構造が不正です: {}".format(label, paths["comments"]))
+        _trace(diagnostic, "{}: コメントスレッド{}件".format(
+            label, len(page["items"])
+        ))
         for item_index, thread in enumerate(page["items"]):
             item_label = "{} item {}".format(label, item_index + 1)
             _require(isinstance(thread, dict) and isinstance(thread.get("snippet"), dict),
@@ -248,8 +251,8 @@ def load_real_data_preview(dataset_dir, file_io, diagnostic=False):
                  "{}.raw_responsesが空かlistではありません".format(label))
         _trace(
             diagnostic,
-            "{}: 親コメント照合完了 / response{}件".format(
-                label, len(responses)
+            "{}: 親ID{}の照合完了 / response{}件".format(
+                label, parent_id, len(responses)
             ),
         )
         target = parent.setdefault("replies", {"comments": []})
@@ -260,6 +263,9 @@ def load_real_data_preview(dataset_dir, file_io, diagnostic=False):
             response_label = "{} response {}".format(label, response_index + 1)
             _require(isinstance(response, dict) and isinstance(response.get("items"), list),
                      "{}.itemsが不正です".format(response_label))
+            _trace(diagnostic, "{}: 返信{}件".format(
+                response_label, len(response["items"])
+            ))
             for reply_index, reply in enumerate(response["items"]):
                 reply_label = "{} item {}".format(response_label, reply_index + 1)
                 reply_id = _validate_comment(reply, reply_label, channel_id, parent_id)
