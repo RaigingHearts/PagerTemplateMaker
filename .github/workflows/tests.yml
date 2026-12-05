@@ -8,6 +8,7 @@ on:
       - feature/issue-8-template-bundle-save
       - feature/issue-10-dev-case-detector
       - feature/issue-10-io-adapter-integration
+      - feature/issue-9-regression-validation
   workflow_dispatch:
 
 permissions:
