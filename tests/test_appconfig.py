@@ -3,7 +3,7 @@ import importlib
 import os
 import sys
 
-from modules.foundation from modules.foundation import appconfig
+from modules.foundation import appconfig
 
 
 def test_application_identity_is_defined():

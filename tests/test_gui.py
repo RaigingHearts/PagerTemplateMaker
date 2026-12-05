@@ -4,7 +4,7 @@ import json
 import os
 import shutil
 
-from modules.foundation from modules.foundation import appconfig
+from modules.foundation import appconfig
 import main
 from modules.templates.template_bundle import save_template_bundle
 
