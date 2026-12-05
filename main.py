@@ -237,6 +237,9 @@ class TemplateDesignerApp(QMainWindow):
         self.end_real_data_button.clicked.connect(self.end_real_data_preview)
         self.real_data_buttons_layout.addWidget(self.end_real_data_button)
         self.real_data_layout.addLayout(self.real_data_buttons_layout)
+        self.show_real_data_results_button = QPushButton("検出結果")
+        self.show_real_data_results_button.clicked.connect(self.show_real_data_results)
+        self.real_data_layout.addWidget(self.show_real_data_results_button)
         self.settings_layout.addWidget(self.real_data_group)
 
         self.settings_layout.addStretch(1) # 残りのスペースを埋める
@@ -347,6 +350,20 @@ class TemplateDesignerApp(QMainWindow):
         self.real_data_selector.setCurrentIndex(restored_index if restored_index >= 0 else 0)
         self.real_data_selector.blockSignals(False)
         self.update_preview()
+
+    def show_real_data_results(self):
+        """実データセットの検出結果とルート診断を表示する。"""
+        result = self.real_data_result
+        names = [item["name"] for item in result["datasets"]]
+        lines = ["検出データセット: {}".format("、".join(names) if names else "なし")]
+        if result["errors"]:
+            lines.append("")
+            lines.append("検出エラー:")
+            lines.extend("- {}".format(error) for error in result["errors"])
+        elif not names:
+            lines.append("")
+            lines.append("dev/real-data/ 直下にデータセットフォルダーがありません。")
+        QMessageBox.information(self, "実データセットの検出結果", "\n".join(lines))
 
     def load_real_data_preview(self):
         """選択された実データセットを読み取り専用で読み込み、プレビューする。"""
