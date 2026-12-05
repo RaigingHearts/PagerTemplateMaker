@@ -202,3 +202,33 @@ def test_checkbox_settings_are_saved_when_window_closes(qtbot, monkeypatch, tmp_
     assert saved["video_description"] is False
     with open(str(tmp_path / "config.json"), "r", encoding="utf-8") as stream:
         assert json.load(stream)["video_description"] is True
+
+
+def test_failed_settings_migration_is_not_overwritten_on_window_close(
+    qtbot, monkeypatch, tmp_path
+):
+    appdata = tmp_path / "test_appdata"
+    appdata.mkdir()
+    settings_path = appdata / "settings.json"
+    original = {"comment_text": False, "future_setting": "keep"}
+    settings_path.write_text(json.dumps(original), encoding="utf-8")
+
+    def fail_atomic_write(self, path, data):
+        raise OSError("simulated migration write failure")
+
+    monkeypatch.setattr(
+        main.StandardFileIOBackend, "write_json_atomic", fail_atomic_write
+    )
+    monkeypatch.setattr(
+        main.QMessageBox, "warning", lambda *args: None
+    )
+    monkeypatch.setattr(appconfig, "APPDATA_DIRPATH", str(appdata))
+    window = make_window(qtbot, monkeypatch, tmp_path)
+
+    assert window.checkbox_comment_text.isChecked() is False
+    assert window.settings_manager.save_blocked is True
+
+    window.close()
+
+    with open(str(settings_path), "r", encoding="utf-8") as stream:
+        assert json.load(stream) == original
