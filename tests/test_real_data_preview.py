@@ -206,7 +206,8 @@ def test_diagnostic_logging_is_opt_in_and_reports_processing_stages(
     assert any("親コメント照合完了" in message for message in messages)
     assert any("返信処理完了" in message for message in messages)
     assert any("プレビュー読み込み完了" in message for message in messages)
-
+    assert not any(str(folder) in message for message in messages)
+    assert not any("reply-" in message or "thread-" in message for message in messages)
 
 
 def test_rejects_top_level_comment_video_id_mismatch(tmp_path):

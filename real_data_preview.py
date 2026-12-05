@@ -30,7 +30,7 @@ def _unsafe(path, file_io):
 def discover_real_data_sets(real_data_root, file_io, diagnostic=False):
     """List direct-child dataset folders; never recursively inspect real data."""
     root = str(real_data_root)
-    _trace(diagnostic, "データセット検出開始: {}".format(root))
+    _trace(diagnostic, "データセット検出開始")
     result = {"datasets": [], "errors": []}
     if not file_io.exists(root) or not file_io.is_dir(root):
         result["errors"].append("実データルートが存在しないかフォルダーではありません: {}".format(root))
@@ -59,10 +59,8 @@ def discover_real_data_sets(real_data_root, file_io, diagnostic=False):
             len(result["datasets"]), len(result["errors"])
         ),
     )
-    for dataset in result["datasets"]:
-        _trace(diagnostic, "検出データセット: {}".format(dataset["name"]))
-    for error in result["errors"]:
-        _trace(diagnostic, "検出エラー: {}".format(error))
+    # Dataset names and filesystem errors may contain identifying paths or IDs.
+    # The aggregate counts above are sufficient for diagnostic progress tracking.
     return result
 
 
@@ -122,14 +120,14 @@ def _validate_comment(comment, label, channel_id, parent_id=None,
 def load_real_data_preview(dataset_dir, file_io, diagnostic=False):
     """Read four RAW files, validate relationships, join replies, and build context."""
     dataset_dir = str(dataset_dir)
-    _trace(diagnostic, "プレビュー読み込み開始: {}".format(dataset_dir))
+    _trace(diagnostic, "プレビュー読み込み開始")
     _require(file_io.exists(dataset_dir) and file_io.is_dir(dataset_dir),
              "データセットフォルダーが存在しません: {}".format(dataset_dir))
     _require(not _unsafe(dataset_dir, file_io),
              "データセットフォルダーの安全性を確認できません: {}".format(dataset_dir))
     paths = {kind: _find_file(dataset_dir, kind, file_io) for kind in PREFIXES}
-    for kind, path in paths.items():
-        _trace(diagnostic, "{} RAWを検出: {}".format(kind, os.path.basename(path)))
+    for kind in paths:
+        _trace(diagnostic, "{} RAWを検出".format(kind))
     video = _read(paths["video"], file_io)
     _trace(diagnostic, "動画RAW読み込み完了")
     channel = _read(paths["channel"], file_io)
@@ -293,7 +291,7 @@ def load_real_data_preview(dataset_dir, file_io, diagnostic=False):
                              "同じ返信IDの返信内容が取得経路間で一致しません: {}".format(reply_id))
                     # Identical reply already supplied by the embedded source.
                     duplicate_reply_count += 1
-                    _trace(diagnostic, "重複返信を除外: {}".format(reply_id))
+                    _trace(diagnostic, "重複返信を除外")
                     continue
 
                 reply_records[reply_id] = {

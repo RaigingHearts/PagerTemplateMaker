@@ -327,6 +327,12 @@ class TemplateDesignerApp(QMainWindow):
             self.dev_case_root, include_data=True, file_io=self.file_io
         )
         self.dev_case_result = result
+        logmessages.info(
+            "[DEV-CASE] event=detect_complete valid={} invalid={} errors={}".format(
+                len(result["valid_cases"]), len(result["invalid_cases"]),
+                len(result["errors"]),
+            )
+        )
 
         self.dev_case_selector.blockSignals(True)
         self.dev_case_selector.clear()
@@ -339,6 +345,12 @@ class TemplateDesignerApp(QMainWindow):
             restored_index if restored_index >= 0 else 0
         )
         self.dev_case_selector.blockSignals(False)
+        logmessages.info(
+            "[DEV-CASE] event=selection_restored selected={}".format(
+                "normal" if self.dev_case_selector.currentData() is None
+                else "case"
+            )
+        )
         self.update_preview()
 
     def refresh_real_data_sets(self):
@@ -385,16 +397,24 @@ class TemplateDesignerApp(QMainWindow):
                 diagnostic=self.real_data_diagnostic_checkbox.isChecked(),
             )
         except (OSError, ValueError) as error:
-            logmessages.error("実データプレビューの読み込みに失敗しました: {}".format(error), exc_info=True)
+            logmessages.error(
+                "[REAL-DATA] event=load_failed reason=io_or_validation_error"
+            )
             QMessageBox.warning(self, "実データ読み込みエラー", str(error))
             return
         self.real_data_preview_data = context
+        logmessages.info(
+            "[REAL-DATA] event=load_complete comments={}".format(
+                len(context.get("comments", []))
+            )
+        )
         self.dev_case_group.setEnabled(False)
         self.update_preview()
 
     def end_real_data_preview(self):
         """実データプレビューを終了し、直前の通常/開発用プレビューへ戻す。"""
         self.real_data_preview_data = None
+        logmessages.info("[REAL-DATA] event=preview_ended")
         self.dev_case_group.setEnabled(True)
         self.update_preview()
 
@@ -457,6 +477,12 @@ class TemplateDesignerApp(QMainWindow):
 
     def _do_update_preview(self):
         """実際のプレビュー更新処理（UI更新のみ）"""
+        source = (
+            "real-data" if self.real_data_preview_data is not None
+            else "dev-case" if self.dev_case_selector.currentData() is not None
+            else "normal"
+        )
+        logmessages.info("[PREVIEW] event=start source={}".format(source))
         html_content = self.html_editor.toPlainText()
         css_content = self.css_editor.toPlainText()
 
@@ -513,6 +539,7 @@ class TemplateDesignerApp(QMainWindow):
         )
         base_url = QUrl.fromLocalFile(os.path.abspath(preview_root) + os.sep)
         self.web_view.setHtml(final_html_for_preview, base_url)
+        logmessages.info("[PREVIEW] event=render_submitted source={}".format(source))
 
     def load_initial_content(self):
         """
@@ -686,13 +713,16 @@ class TemplateDesignerApp(QMainWindow):
             initial_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'default')
         bundle_path = QFileDialog.getExistingDirectory(self, "テンプレートセットを選択", initial_dir)
         if not bundle_path:
+            logmessages.info("[BUNDLE] event=load_cancelled")
             return
         try:
             html_content, css_content, static_source = load_template_bundle(
                 bundle_path, file_io=self.file_io
             )
         except (OSError, ValueError) as error:
-            logmessages.error("テンプレートセットの読み込みに失敗しました: {}".format(error), exc_info=True)
+            logmessages.error(
+                "[BUNDLE] event=load_failed reason=io_or_validation_error"
+            )
             QMessageBox.warning(self, "読み込みエラー", str(error))
             return
         self.html_editor.setPlainText(html_content)
@@ -703,6 +733,7 @@ class TemplateDesignerApp(QMainWindow):
             if static_source else None
         )
         self._do_update_preview()
+        logmessages.info("[BUNDLE] event=load_complete")
 
     def save_template_bundle_dialog(self):
         """現在の編集内容を独立したテンプレートセットとして保存する。"""
@@ -710,6 +741,7 @@ class TemplateDesignerApp(QMainWindow):
         output_root = os.path.join(base_dir, 'custom_template_output')
         base_name, accepted = QInputDialog.getText(self, "テンプレートセット保存", "テンプレート名:")
         if not accepted:
+            logmessages.info("[BUNDLE] event=save_cancelled")
             return
         try:
             bundle_name = build_bundle_name(base_name)
@@ -724,6 +756,7 @@ class TemplateDesignerApp(QMainWindow):
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No
             )
             if answer != QMessageBox.Yes:
+                logmessages.info("[BUNDLE] event=overwrite_cancelled")
                 return
             overwrite = True
         try:
@@ -736,11 +769,13 @@ class TemplateDesignerApp(QMainWindow):
                 file_io=self.file_io,
             )
         except (OSError, ValueError) as error:
-            logmessages.error("テンプレートセットの保存に失敗しました: {}".format(error), exc_info=True)
+            logmessages.error(
+                "[BUNDLE] event=save_failed reason=io_or_validation_error"
+            )
             QMessageBox.critical(self, "保存エラー", str(error))
             return
         self.save_settings()
-        logmessages.info("テンプレートセットを保存しました: {}".format(saved_path))
+        logmessages.info("[BUNDLE] event=save_complete")
         QMessageBox.information(self, "保存完了", "テンプレートセットを保存しました。\n{}".format(saved_path))
 
 
