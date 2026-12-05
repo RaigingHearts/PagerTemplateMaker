@@ -3,9 +3,9 @@
 import logging
 import os
 
-from modules.foundation import appconfig
-import loggerconfig
-import logmessages
+from modules.foundation from modules.foundation import appconfig
+from modules.foundation import loggerconfig
+from modules.foundation import logmessages
 import pytest
 
 

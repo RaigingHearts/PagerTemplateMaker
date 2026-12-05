@@ -1,9 +1,9 @@
 """Tests for local real-data RAW discovery, validation, and preview conversion."""
 import json
 import pytest
-from app_adapters import FileIOAdapter
-from legacy_backends import StandardFileIOBackend
-from real_data_preview import discover_real_data_sets, load_real_data_preview
+from modules.foundation.app_adapters import FileIOAdapter
+from modules.foundation.legacy_backends import StandardFileIOBackend
+from modules.preview.real_data_preview import discover_real_data_sets, load_real_data_preview
 
 
 def comment(cid, channel, video=None, parent=None):
@@ -190,7 +190,7 @@ def test_combines_multiple_reply_responses_for_one_parent(tmp_path):
 def test_diagnostic_logging_is_opt_in_and_reports_processing_stages(
     tmp_path, monkeypatch
 ):
-    import real_data_preview
+    from modules.preview import real_data_preview
 
     messages = []
     monkeypatch.setattr(real_data_preview.logmessages, "info", messages.append)

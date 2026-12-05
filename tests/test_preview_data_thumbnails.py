@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from preview_data import build_preview_context
+from modules.preview.preview_data import build_preview_context
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = ROOT / "default"

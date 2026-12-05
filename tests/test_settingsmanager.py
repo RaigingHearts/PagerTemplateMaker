@@ -4,9 +4,9 @@ import os
 
 import pytest
 
-import logmessages
-from legacy_backends import StandardFileIOBackend
-from settingsmanager import SettingsManager
+from modules.foundation import logmessages
+from modules.foundation.legacy_backends import StandardFileIOBackend
+from modules.foundation.settingsmanager import SettingsManager
 
 
 @pytest.fixture(autouse=True)

@@ -1,6 +1,6 @@
 import unittest
 
-from app_adapters import ConfigStoreAdapter, FileIOAdapter
+from modules.foundation.app_adapters import ConfigStoreAdapter, FileIOAdapter
 
 
 class FileBackend:

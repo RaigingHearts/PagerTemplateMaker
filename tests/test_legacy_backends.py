@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from app_adapters import FileIOAdapter, ConfigStoreAdapter
-from legacy_backends import LegacyConfigStoreBackend, StandardFileIOBackend
+from modules.foundation.app_adapters import FileIOAdapter, ConfigStoreAdapter
+from modules.foundation.legacy_backends import LegacyConfigStoreBackend, StandardFileIOBackend
 
 
 class StandardFileIOBackendTests(unittest.TestCase):

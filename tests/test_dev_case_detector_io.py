@@ -2,10 +2,10 @@
 from pathlib import Path
 import unittest
 
-from app_adapters import FileIOAdapter
-from dev_case_detector import detect_dev_cases
-from json_reader import read_json_file
-from legacy_backends import StandardFileIOBackend
+from modules.foundation.app_adapters import FileIOAdapter
+from modules.preview.dev_case_detector import detect_dev_cases
+from modules.foundation.json_reader import read_json_file
+from modules.foundation.legacy_backends import StandardFileIOBackend
 
 ROOT = Path(__file__).resolve().parents[1]
 DEV = ROOT / "dev"

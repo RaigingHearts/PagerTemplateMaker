@@ -3,10 +3,10 @@ import tempfile
 import unittest
 from unittest import mock
 
-import template_bundle
-from app_adapters import FileIOAdapter
-from legacy_backends import StandardFileIOBackend
-from template_bundle import load_template_bundle
+from modules.templates import template_bundle
+from modules.foundation.app_adapters import FileIOAdapter
+from modules.foundation.legacy_backends import StandardFileIOBackend
+from modules.templates.template_bundle import load_template_bundle
 
 
 class RecordingFileIOBackend(StandardFileIOBackend):

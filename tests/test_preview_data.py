@@ -3,8 +3,8 @@ import json
 from pathlib import Path
 import unittest
 
-from dev_case_detector import detect_dev_cases
-from preview_data import build_preview_context, load_preview_case
+from modules.preview.dev_case_detector import detect_dev_cases
+from modules.preview.preview_data import build_preview_context, load_preview_case
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = ROOT / "default"

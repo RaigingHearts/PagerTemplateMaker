@@ -4,9 +4,9 @@ import json
 import os
 import shutil
 
-from modules.foundation import appconfig
+from modules.foundation from modules.foundation import appconfig
 import main
-from template_bundle import save_template_bundle
+from modules.templates.template_bundle import save_template_bundle
 
 
 class FakeWebView(main.QWidget):

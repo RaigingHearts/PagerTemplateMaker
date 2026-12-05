@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from json_reader import read_json_file
+from modules.foundation.json_reader import read_json_file
 
 
 @pytest.mark.parametrize(
