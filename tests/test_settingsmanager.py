@@ -299,3 +299,15 @@ def test_settings_manager_logs_do_not_expose_absolute_paths(
     assert all("error=" in message for message, _ in messages)
     assert all(not kwargs.get("exc_info") for _, kwargs in messages)
 
+def test_initial_settings_creation_log_does_not_expose_absolute_path(
+    tmp_path, monkeypatch
+):
+    manager, _, _, defaults = make_manager(tmp_path)
+    messages = []
+    monkeypatch.setattr(logmessages, "info", messages.append)
+
+    assert manager.load_settings("template_designer", {}) == defaults
+
+    assert "[SETTINGS] event=initial_create_complete" in messages
+    assert str(tmp_path) not in "\\n".join(messages)
+
