@@ -25,7 +25,9 @@ class SettingsManager:
     @staticmethod
     def _require_mapping(value, path):
         if not isinstance(value, dict):
-            raise ValueError("設定ファイルのトップレベルはJSONオブジェクトである必要があります: {}".format(path))
+            raise ValueError(
+                "設定ファイルのトップレベルはJSONオブジェクトである必要があります: {}".format(path)
+            )
         return value
 
     def _load_defaults(self, fallback):
@@ -44,11 +46,33 @@ class SettingsManager:
             )
             return dict(fallback)
 
+    def _create_initial_user_settings(self, defaults):
+        self._settings = dict(defaults)
+        if not self.defaults_loaded:
+            logmessages.warning(
+                "既定設定が利用できないため、初回ユーザー設定の作成を保留します。"
+            )
+            return defaults
+        try:
+            self._file_io.ensure_directory(os.path.dirname(self.user_settings_path))
+            self._file_io.write_json_atomic(self.user_settings_path, defaults)
+        except Exception as error:
+            self.save_blocked = True
+            self.last_error = error
+            logmessages.error(
+                "初回ユーザー設定を作成できません。自動保存を停止します: {}".format(error),
+                exc_info=True,
+            )
+            return defaults
+        logmessages.info("初回ユーザー設定を作成しました: {}".format(self.user_settings_path))
+        return defaults
+
     def load_settings(self, namespace, fallback_defaults):
         """Merge developer defaults with saved user values.
 
-        If either source cannot be safely initialized or migrated, automatic
-        persistence is disabled for this session to protect existing data.
+        Only an explicit FileNotFoundError from reading the user settings file
+        is treated as a first run. Other read failures block persistence so
+        existing data cannot be replaced by defaults during application exit.
         """
         self.save_blocked = False
         self.last_error = None
@@ -60,38 +84,19 @@ class SettingsManager:
             self.save_blocked = True
             self.last_error = self.defaults_error
 
-        if not self._file_io.exists(self.user_settings_path):
-            self._settings = dict(defaults)
-            if not self.defaults_loaded:
-                logmessages.warning(
-                    "既定設定が利用できないため、初回ユーザー設定の作成を保留します。"
-                )
-                return defaults
-            try:
-                self._file_io.ensure_directory(os.path.dirname(self.user_settings_path))
-                self._file_io.write_json_atomic(self.user_settings_path, defaults)
-            except Exception as error:
-                self.save_blocked = True
-                self.last_error = error
-                logmessages.error(
-                    "初回ユーザー設定を作成できません。自動保存を停止します: {}".format(error),
-                    exc_info=True,
-                )
-                return defaults
-            logmessages.info("初回ユーザー設定を作成しました: {}".format(self.user_settings_path))
-            return defaults
-
         try:
             user_settings = self._require_mapping(
                 self._file_io.read_json(self.user_settings_path),
                 self.user_settings_path,
             )
-        except (ValueError, json.JSONDecodeError, OSError) as error:
+        except FileNotFoundError:
+            return self._create_initial_user_settings(defaults)
+        except Exception as error:
             self.save_blocked = True
             self.last_error = error
             self._settings = dict(defaults)
             logmessages.error(
-                "ユーザー設定を読み込めません。既定値で起動し、破損ファイルは保全します: {}".format(error),
+                "ユーザー設定を読み込めません。既定値で起動し、元ファイルを保全します: {}".format(error),
                 exc_info=True,
             )
             return defaults
