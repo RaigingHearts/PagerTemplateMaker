@@ -3,6 +3,14 @@ import copy
 import os
 
 from preview_data import build_preview_context
+import logmessages
+
+
+def _trace(diagnostic, message):
+    """Emit real-data diagnostics only when the UI opt-in is enabled."""
+    if diagnostic:
+        logmessages.info("[REAL-DATA] {}".format(message))
+
 
 PREFIXES = {
     "video": "video_info_raw_",
@@ -19,9 +27,10 @@ def _unsafe(path, file_io):
         return True
 
 
-def discover_real_data_sets(real_data_root, file_io):
+def discover_real_data_sets(real_data_root, file_io, diagnostic=False):
     """List direct-child dataset folders; never recursively inspect real data."""
     root = str(real_data_root)
+    _trace(diagnostic, "データセット検出開始: {}".format(root))
     result = {"datasets": [], "errors": []}
     if not file_io.exists(root) or not file_io.is_dir(root):
         result["errors"].append("実データルートが存在しないかフォルダーではありません: {}".format(root))
@@ -44,6 +53,16 @@ def discover_real_data_sets(real_data_root, file_io):
                     result["datasets"].append({"name": name, "path": path})
         except OSError as error:
             result["errors"].append("データセットを確認できません: {} ({})".format(path, error))
+    _trace(
+        diagnostic,
+        "データセット検出完了: {}件 / エラー{}件".format(
+            len(result["datasets"]), len(result["errors"])
+        ),
+    )
+    for dataset in result["datasets"]:
+        _trace(diagnostic, "検出データセット: {}".format(dataset["name"]))
+    for error in result["errors"]:
+        _trace(diagnostic, "検出エラー: {}".format(error))
     return result
 
 
@@ -95,18 +114,29 @@ def _validate_comment(comment, label, channel_id, parent_id=None):
     return comment_id
 
 
-def load_real_data_preview(dataset_dir, file_io):
+def load_real_data_preview(dataset_dir, file_io, diagnostic=False):
     """Read four RAW files, validate relationships, join replies, and build context."""
     dataset_dir = str(dataset_dir)
+    _trace(diagnostic, "プレビュー読み込み開始: {}".format(dataset_dir))
     _require(file_io.exists(dataset_dir) and file_io.is_dir(dataset_dir),
              "データセットフォルダーが存在しません: {}".format(dataset_dir))
     _require(not _unsafe(dataset_dir, file_io),
              "データセットフォルダーの安全性を確認できません: {}".format(dataset_dir))
     paths = {kind: _find_file(dataset_dir, kind, file_io) for kind in PREFIXES}
+    for kind, path in paths.items():
+        _trace(diagnostic, "{} RAWを検出: {}".format(kind, os.path.basename(path)))
     video = _read(paths["video"], file_io)
+    _trace(diagnostic, "動画RAW読み込み完了")
     channel = _read(paths["channel"], file_io)
+    _trace(diagnostic, "チャンネルRAW読み込み完了")
     pages = _read(paths["comments"], file_io)
+    _trace(diagnostic, "コメントRAW読み込み完了: {}ページ".format(
+        len(pages) if isinstance(pages, list) else "構造不正"
+    ))
     groups = _read(paths["replies"], file_io)
+    _trace(diagnostic, "返信RAW読み込み完了: {}グループ".format(
+        len(groups) if isinstance(groups, list) else "構造不正"
+    ))
     _require(isinstance(video, dict) and isinstance(video.get("items"), list) and video["items"],
              "動画RAWのトップレベル構造/itemsが不正です: {}".format(paths["video"]))
     _require(isinstance(channel, dict) and isinstance(channel.get("items"), list) and channel["items"],
@@ -131,10 +161,12 @@ def load_real_data_preview(dataset_dir, file_io):
     _require(isinstance(groups, list),
              "返信RAWのトップレベルはlistである必要があります: {}".format(paths["replies"]))
 
+    _trace(diagnostic, "動画ID・チャンネルID・ファイル名の整合性確認完了")
     normalized = copy.deepcopy(pages)
     threads = {}
     parent_lookup = {}
     seen_embedded = set()
+    embedded_reply_count = 0
     for page_index, page in enumerate(normalized):
         label = "コメントRAW page {}".format(page_index + 1)
         _require(isinstance(page, dict) and isinstance(page.get("items"), list),
@@ -168,6 +200,14 @@ def load_real_data_preview(dataset_dir, file_io):
                                                  channel_id, top_id)
                     _require(reply_id not in seen_embedded, "埋め込み返信IDが重複しています: {}".format(reply_id))
                     seen_embedded.add(reply_id)
+                    embedded_reply_count += 1
+
+    _trace(
+        diagnostic,
+        "コメント検証完了: {}ページ / {}スレッド / 埋め込み返信{}件".format(
+            len(normalized), len(threads), embedded_reply_count
+        ),
+    )
 
     # Reply IDs may be present in both comments.list embedded replies and
     # commentThreads.list replies. Compare their semantic payloads rather than
@@ -190,6 +230,8 @@ def load_real_data_preview(dataset_dir, file_io):
 
     seen_external_reply_ids = set()
     parent_groups = set()
+    external_reply_count = 0
+    duplicate_reply_count = 0
     for group_index, group in enumerate(groups):
         label = "返信RAW group {}".format(group_index + 1)
         _require(isinstance(group, dict), "{} がオブジェクトではありません".format(label))
@@ -204,7 +246,14 @@ def load_real_data_preview(dataset_dir, file_io):
         responses = group.get("raw_responses")
         _require(isinstance(responses, list) and bool(responses),
                  "{}.raw_responsesが空かlistではありません".format(label))
+        _trace(
+            diagnostic,
+            "{}: 親コメント照合完了 / response{}件".format(
+                label, len(responses)
+            ),
+        )
         target = parent.setdefault("replies", {"comments": []})
+        group_added_count = 0
         _require(isinstance(target, dict) and isinstance(target.get("comments"), list),
                  "親スレッドのreplies.commentsが不正です: {}".format(parent_id))
         for response_index, response in enumerate(responses):
@@ -225,6 +274,8 @@ def load_real_data_preview(dataset_dir, file_io):
                     _require(existing["record"] == comparable_reply(reply),
                              "同じ返信IDの返信内容が取得経路間で一致しません: {}".format(reply_id))
                     # Identical reply already supplied by the embedded source.
+                    duplicate_reply_count += 1
+                    _trace(diagnostic, "重複返信を除外: {}".format(reply_id))
                     continue
 
                 reply_records[reply_id] = {
@@ -233,8 +284,32 @@ def load_real_data_preview(dataset_dir, file_io):
                     "source": "external",
                 }
                 target["comments"].append(reply)
-    return build_preview_context(
+                external_reply_count += 1
+                group_added_count += 1
+        _trace(
+            diagnostic,
+            "{}: 返信結合完了 / 新規{}件".format(label, group_added_count),
+        )
+    _trace(
+        diagnostic,
+        "返信処理完了: 埋め込み{}件 / 外部から追加{}件 / 重複除外{}件".format(
+            embedded_reply_count, external_reply_count, duplicate_reply_count
+        ),
+    )
+    context = build_preview_context(
         video, normalized, channel,
         source_paths={"video": paths["video"], "comments": paths["comments"],
                       "channel": paths["channel"]},
     )
+    comment_count = len(context.get("comments", []))
+    reply_count = sum(
+        len(comment.get("replies", [])) for comment in context.get("comments", [])
+    )
+    _trace(
+        diagnostic,
+        "プレビュー用データ構築完了: コメント{}件 / 返信{}件".format(
+            comment_count, reply_count
+        ),
+    )
+    _trace(diagnostic, "プレビュー読み込み完了")
+    return context
