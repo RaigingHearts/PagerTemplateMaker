@@ -333,3 +333,59 @@ def test_close_does_not_retry_when_settings_are_blocked_for_file_protection(
     monkeypatch.setattr(window, "save_settings", unexpected_save)
 
     assert window.close() is True
+
+
+def test_close_retries_real_settings_save_after_transient_atomic_write_failure(
+    qtbot, monkeypatch, tmp_path
+):
+    appdata = tmp_path / "test_appdata"
+    appdata.mkdir()
+    settings_path = appdata / "settings.json"
+
+    with open(os.path.join(appconfig.BASE_DIRPATH, "config.json"), "r", encoding="utf-8") as stream:
+        defaults = json.load(stream)
+    original_settings = dict(defaults)
+    original_settings["future_setting"] = {"preserve": True}
+    settings_path.write_text(
+        json.dumps(original_settings), encoding="utf-8"
+    )
+
+    original_atomic_write = main.StandardFileIOBackend.write_json_atomic
+    write_attempts = []
+    selected_buttons = []
+
+    def fail_once_then_write(self, path, data):
+        write_attempts.append(path)
+        if len(write_attempts) == 1:
+            raise OSError("simulated transient atomic write failure")
+        return original_atomic_write(self, path, data)
+
+    def choose_retry_button(dialog):
+        for button in dialog.buttons():
+            if button.text() == "再試行":
+                selected_buttons.append(button.text())
+                button.click()
+                return 0
+        raise AssertionError("retry button was not present in the close dialog")
+
+    monkeypatch.setattr(appconfig, "APPDATA_DIRPATH", str(appdata))
+    monkeypatch.setattr(
+        main.StandardFileIOBackend,
+        "write_json_atomic",
+        fail_once_then_write,
+    )
+    monkeypatch.setattr(main.QMessageBox, "warning", lambda *args: None)
+    monkeypatch.setattr(main.QMessageBox, "exec_", choose_retry_button)
+
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    assert window.settings_manager.save_blocked is False
+    window.checkbox_video_description.setChecked(False)
+
+    assert window.close() is True
+
+    assert len(write_attempts) == 2
+    assert selected_buttons == ["再試行"]
+    with open(str(settings_path), "r", encoding="utf-8") as stream:
+        saved_settings = json.load(stream)
+    assert saved_settings["video_description"] is False
+    assert saved_settings["future_setting"] == {"preserve": True}
