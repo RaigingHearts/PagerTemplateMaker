@@ -133,6 +133,7 @@ def load_real_data_preview(dataset_dir, file_io):
 
     normalized = copy.deepcopy(pages)
     threads = {}
+    parent_lookup = {}
     seen_embedded = set()
     for page_index, page in enumerate(normalized):
         label = "コメントRAW page {}".format(page_index + 1)
@@ -151,8 +152,11 @@ def load_real_data_preview(dataset_dir, file_io):
             _require(snippet.get("channelId") == channel_id, "{}.channelIdが一致しません".format(item_label))
             top_id = _validate_comment(snippet.get("topLevelComment"),
                                        item_label + ".topLevelComment", channel_id)
-            _require(top_id == thread_id, "thread.idとtopLevelComment.idが一致しません: {}".format(item_label))
+            _require(top_id not in parent_lookup or parent_lookup[top_id] is thread,
+                     "topLevelComment.idが重複しています: {}".format(top_id))
             threads[thread_id] = thread
+            parent_lookup[thread_id] = thread
+            parent_lookup[top_id] = thread
             if "replies" in thread:
                 embedded = thread["replies"]
                 _require(isinstance(embedded, dict) and isinstance(embedded.get("comments"), list),
@@ -170,13 +174,13 @@ def load_real_data_preview(dataset_dir, file_io):
         _require(isinstance(group, dict), "{} がオブジェクトではありません".format(label))
         parent_id = group.get("parent_id")
         _require(isinstance(parent_id, str) and bool(parent_id), "{}.parent_idがありません".format(label))
-        _require(parent_id in threads, "{}.parent_idに対応する親コメントがありません".format(label))
+        _require(parent_id in parent_lookup, "{}.parent_idに対応する親コメントがありません".format(label))
         _require(parent_id not in parent_groups, "{}.parent_idのグループが重複しています".format(label))
         parent_groups.add(parent_id)
         responses = group.get("raw_responses")
         _require(isinstance(responses, list) and bool(responses),
                  "{}.raw_responsesが空かlistではありません".format(label))
-        parent = threads[parent_id]
+        parent = parent_lookup[parent_id]
         target = parent.setdefault("replies", {"comments": []})
         _require(isinstance(target, dict) and isinstance(target.get("comments"), list),
                  "親スレッドのreplies.commentsが不正です: {}".format(parent_id))
