@@ -389,3 +389,59 @@ def test_close_retries_real_settings_save_after_transient_atomic_write_failure(
         saved_settings = json.load(stream)
     assert saved_settings["video_description"] is False
     assert saved_settings["future_setting"] == {"preserve": True}
+
+
+
+def test_first_run_settings_creation_failure_can_retry_on_close(
+    qtbot, monkeypatch, tmp_path
+):
+    appdata = tmp_path / "test_appdata"
+    settings_path = appdata / "settings.json"
+    original_atomic_write = main.StandardFileIOBackend.write_json_atomic
+    write_attempts = []
+    warnings = []
+    selected_buttons = []
+
+    def fail_twice_then_write(self, path, data):
+        write_attempts.append(path)
+        if len(write_attempts) <= 2:
+            raise OSError("simulated transient first-run settings write failure")
+        return original_atomic_write(self, path, data)
+
+    def choose_retry_button(dialog):
+        for button in dialog.buttons():
+            if button.text() == "再試行":
+                selected_buttons.append(button.text())
+                button.click()
+                return 0
+        raise AssertionError("retry button was not present in the close dialog")
+
+    monkeypatch.setattr(appconfig, "APPDATA_DIRPATH", str(appdata))
+    monkeypatch.setattr(
+        main.StandardFileIOBackend,
+        "write_json_atomic",
+        fail_twice_then_write,
+    )
+    monkeypatch.setattr(
+        main.QMessageBox, "warning",
+        lambda *args: warnings.append(args[2] if len(args) > 2 else ""),
+    )
+    monkeypatch.setattr(main.QMessageBox, "exec_", choose_retry_button)
+
+    window = make_window(qtbot, monkeypatch, tmp_path)
+
+    assert window.settings_manager.save_blocked is False
+    assert not settings_path.exists()
+    assert any("終了時に保存を再試行します" in message for message in warnings)
+
+    window.checkbox_video_description.setChecked(False)
+
+    assert window.close() is True
+
+    assert len(write_attempts) == 3
+    assert selected_buttons == ["再試行"]
+    assert settings_path.exists()
+    with open(str(settings_path), "r", encoding="utf-8") as stream:
+        saved_settings = json.load(stream)
+    assert saved_settings["video_description"] is False
+    assert window.settings_manager.last_error is None
