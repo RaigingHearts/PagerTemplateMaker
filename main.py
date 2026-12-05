@@ -514,10 +514,55 @@ class TemplateDesignerApp(QMainWindow):
             QMessageBox.warning(self, "設定保存エラー", str(e))
             return False
 
+    def _ask_close_after_settings_save_failure(self):
+        """通常の設定保存失敗時に、再試行・破棄・終了取消を選択させる。"""
+        dialog = QMessageBox(self)
+        dialog.setIcon(QMessageBox.Warning)
+        dialog.setWindowTitle("設定保存エラー")
+        dialog.setText(
+            "表示項目の設定を保存できませんでした。\n"
+            "保存を再試行するか、変更を保存せずに終了するか、終了を取り消してください。"
+        )
+        retry_button = dialog.addButton("再試行", QMessageBox.AcceptRole)
+        discard_button = dialog.addButton(
+            "保存せずに終了", QMessageBox.DestructiveRole
+        )
+        dialog.addButton("終了をキャンセル", QMessageBox.RejectRole)
+        dialog.setDefaultButton(retry_button)
+        dialog.exec_()
+
+        if dialog.clickedButton() is retry_button:
+            return "retry"
+        if dialog.clickedButton() is discard_button:
+            return "discard"
+        return "cancel"
+
     def closeEvent(self, event):
-        """終了時に表示項目の選択状態を保存する。"""
-        self.save_settings()
-        event.accept()
+        """設定保存に失敗した場合、通常エラーでは終了方法を選択させる。"""
+        # 読み込み・移行失敗時は元ファイル保護が優先。起動時に警告済みのため、
+        # 壊れた/読めない元データへの保存再試行は行わず終了を許可する。
+        if self.settings_manager and self.settings_manager.save_blocked:
+            event.accept()
+            return
+
+        while True:
+            if self.save_settings():
+                event.accept()
+                return
+
+            # 保存処理中に保護状態へ移行した場合も、元ファイルを守って終了する。
+            if self.settings_manager and self.settings_manager.save_blocked:
+                event.accept()
+                return
+
+            action = self._ask_close_after_settings_save_failure()
+            if action == "retry":
+                continue
+            if action == "discard":
+                event.accept()
+                return
+            event.ignore()
+            return
 
     def load_html(self):
         """HTMLファイルを読み込みエディタに表示"""
