@@ -232,3 +232,36 @@ def test_failed_settings_migration_is_not_overwritten_on_window_close(
 
     with open(str(settings_path), "r", encoding="utf-8") as stream:
         assert json.load(stream) == original
+
+
+
+def test_settings_read_failure_is_not_overwritten_on_window_close(
+    qtbot, monkeypatch, tmp_path
+):
+    appdata = tmp_path / "test_appdata"
+    appdata.mkdir()
+    settings_path = appdata / "settings.json"
+    original_text = '{"video_description": false, "future_setting": "keep"}'
+    settings_path.write_text(original_text, encoding="utf-8")
+
+    original_read_json = main.StandardFileIOBackend.read_json
+
+    def fail_user_settings_read(self, path):
+        if os.path.normcase(os.path.abspath(path)) == os.path.normcase(
+            os.path.abspath(str(settings_path))
+        ):
+            raise PermissionError("simulated settings read failure")
+        return original_read_json(self, path)
+
+    monkeypatch.setattr(
+        main.StandardFileIOBackend, "read_json", fail_user_settings_read
+    )
+    monkeypatch.setattr(main.QMessageBox, "warning", lambda *args: None)
+    monkeypatch.setattr(appconfig, "APPDATA_DIRPATH", str(appdata))
+    window = make_window(qtbot, monkeypatch, tmp_path)
+
+    assert window.settings_manager.save_blocked is True
+
+    window.close()
+
+    assert settings_path.read_text(encoding="utf-8") == original_text
