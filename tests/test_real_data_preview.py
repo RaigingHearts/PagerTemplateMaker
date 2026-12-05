@@ -1,0 +1,127 @@
+"""Tests for local real-data RAW discovery, validation, and preview conversion."""
+import json
+import pytest
+from app_adapters import FileIOAdapter
+from legacy_backends import StandardFileIOBackend
+from real_data_preview import discover_real_data_sets, load_real_data_preview
+
+
+def comment(cid, channel, video=None, parent=None):
+    snippet = {"channelId": channel, "authorDisplayName": "author",
+               "textDisplay": cid, "publishedAt": "2026-01-01T00:00:00Z",
+               "likeCount": 0}
+    if video is not None:
+        snippet["videoId"] = video
+    if parent is not None:
+        snippet["parentId"] = parent
+    return {"id": cid, "snippet": snippet}
+
+
+def make_dataset(root, pages=None, groups=None):
+    folder = root / "youtube_data_video_2026-01-01"
+    folder.mkdir()
+    video, channel = "video", "channel"
+    video_data = {"items": [{"id": video, "snippet": {
+        "channelId": channel, "title": "Video", "description": "Description"}}]}
+    channel_data = {"items": [{"id": channel, "snippet": {
+        "title": "Channel", "thumbnails": {}}}]}
+    if pages is None:
+        pages = [
+            {"items": [{"id": "thread-1", "snippet": {
+                "videoId": video, "channelId": channel,
+                "topLevelComment": comment("thread-1", channel, video=video)}}]},
+            {"items": [{"id": "thread-2", "snippet": {
+                "videoId": video, "channelId": channel,
+                "topLevelComment": comment("thread-2", channel, video=video)}}]},
+        ]
+    if groups is None:
+        groups = [{"parent_id": "thread-2", "raw_responses": [{
+            "items": [comment("reply-1", channel, parent="thread-2")]}]}]
+    payloads = {"video_info_raw_video.json": video_data,
+                "channel_info_raw_channel.json": channel_data,
+                "comments_raw_video.json": pages,
+                "comment_replies_raw_video.json": groups}
+    for name, payload in payloads.items():
+        (folder / name).write_text(json.dumps(payload), encoding="utf-8")
+    return folder
+
+
+def io():
+    return FileIOAdapter(StandardFileIOBackend())
+
+
+def test_discovers_direct_child_directories_only(tmp_path):
+    root = tmp_path / "real-data"
+    root.mkdir()
+    (root / "dataset-a").mkdir()
+    (root / "notes.txt").write_text("not a dataset", encoding="utf-8")
+    outer = root / "outer"
+    outer.mkdir()
+    (outer / "nested").mkdir()
+    result = discover_real_data_sets(str(root), io())
+    assert [item["name"] for item in result["datasets"]] == ["dataset-a", "outer"]
+    assert result["errors"] == []
+
+
+def test_loads_all_pages_and_joins_split_replies(tmp_path):
+    folder = make_dataset(tmp_path)
+    context = load_real_data_preview(str(folder), io())
+    assert [item["id"] for item in context["comments"]] == ["thread-1", "thread-2"]
+    assert context["comments"][0]["replies"] == []
+    assert [item["id"] for item in context["comments"][1]["replies"]] == ["reply-1"]
+
+
+def test_rejects_unknown_parent_group(tmp_path):
+    folder = make_dataset(tmp_path, groups=[{
+        "parent_id": "missing", "raw_responses": [{"items": []}]}])
+    with pytest.raises(ValueError, match="親コメント"):
+        load_real_data_preview(str(folder), io())
+
+
+def test_rejects_parent_id_mismatch(tmp_path):
+    folder = make_dataset(tmp_path, groups=[{
+        "parent_id": "thread-2", "raw_responses": [{"items": [
+            comment("reply-1", "channel", parent="wrong")]}]}])
+    with pytest.raises(ValueError, match="parentId"):
+        load_real_data_preview(str(folder), io())
+
+
+def test_rejects_duplicate_reply_ids(tmp_path):
+    duplicate = comment("reply-1", "channel", parent="thread-2")
+    folder = make_dataset(tmp_path, groups=[{
+        "parent_id": "thread-2", "raw_responses": [{"items": [duplicate, duplicate]}]}])
+    with pytest.raises(ValueError, match="重複"):
+        load_real_data_preview(str(folder), io())
+
+
+def test_validates_video_id_on_every_comment_page(tmp_path):
+    pages = [
+        {"items": [{"id": "thread-1", "snippet": {
+            "videoId": "video", "channelId": "channel",
+            "topLevelComment": comment("thread-1", "channel", video="video")}}]},
+        {"items": [{"id": "thread-2", "snippet": {
+            "videoId": "other", "channelId": "channel",
+            "topLevelComment": comment("thread-2", "channel", video="other")}}]},
+    ]
+    folder = make_dataset(tmp_path, pages=pages, groups=[])
+    with pytest.raises(ValueError, match="videoId"):
+        load_real_data_preview(str(folder), io())
+
+
+def test_preserves_embedded_and_external_replies(tmp_path):
+    pages = [{"items": [{"id": "thread-1", "snippet": {
+        "videoId": "video", "channelId": "channel",
+        "topLevelComment": comment("thread-1", "channel", video="video")},
+        "replies": {"comments": [comment("embedded", "channel", parent="thread-1")]}}]}]
+    groups = [{"parent_id": "thread-1", "raw_responses": [{
+        "items": [comment("external", "channel", parent="thread-1")]}]}]
+    folder = make_dataset(tmp_path, pages=pages, groups=groups)
+    context = load_real_data_preview(str(folder), io())
+    assert [r["id"] for r in context["comments"][0]["replies"]] == ["embedded", "external"]
+
+
+def test_rejects_ambiguous_input_files(tmp_path):
+    folder = make_dataset(tmp_path)
+    (folder / "video_info_raw_extra.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="1ファイル必要"):
+        load_real_data_preview(str(folder), io())
