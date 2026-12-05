@@ -184,3 +184,25 @@ def test_combines_multiple_reply_responses_for_one_parent(tmp_path):
     assert [reply["id"] for reply in context["comments"][1]["replies"]] == [
         "reply-a", "reply-b"
     ]
+
+
+
+def test_diagnostic_logging_is_opt_in_and_reports_processing_stages(
+    tmp_path, monkeypatch
+):
+    import real_data_preview
+
+    messages = []
+    monkeypatch.setattr(real_data_preview.logmessages, "info", messages.append)
+    folder = make_dataset(tmp_path)
+
+    load_real_data_preview(str(folder), io(), diagnostic=False)
+    assert messages == []
+
+    load_real_data_preview(str(folder), io(), diagnostic=True)
+    assert messages
+    assert all(message.startswith("[REAL-DATA]") for message in messages)
+    assert any("コメント検証完了" in message for message in messages)
+    assert any("親コメント照合完了" in message for message in messages)
+    assert any("返信処理完了" in message for message in messages)
+    assert any("プレビュー読み込み完了" in message for message in messages)
