@@ -147,6 +147,8 @@ def load_real_data_preview(dataset_dir, file_io):
             _require(isinstance(thread_id, str) and bool(thread_id),
                      "{}.idがありません".format(item_label))
             _require(thread_id not in threads, "コメントスレッドIDが重複しています: {}".format(thread_id))
+            _require(thread_id not in parent_lookup,
+                     "コメントIDが別スレッドの親IDと衝突しています: {}".format(thread_id))
             snippet = thread["snippet"]
             _require(snippet.get("videoId") == video_id, "{}.videoIdが一致しません".format(item_label))
             _require(snippet.get("channelId") == channel_id, "{}.channelIdが一致しません".format(item_label))
@@ -175,12 +177,14 @@ def load_real_data_preview(dataset_dir, file_io):
         parent_id = group.get("parent_id")
         _require(isinstance(parent_id, str) and bool(parent_id), "{}.parent_idがありません".format(label))
         _require(parent_id in parent_lookup, "{}.parent_idに対応する親コメントがありません".format(label))
-        _require(parent_id not in parent_groups, "{}.parent_idのグループが重複しています".format(label))
-        parent_groups.add(parent_id)
+        parent = parent_lookup[parent_id]
+        canonical_parent_id = parent.get("id")
+        _require(canonical_parent_id not in parent_groups,
+                 "{}.parent_idのグループが重複しています".format(label))
+        parent_groups.add(canonical_parent_id)
         responses = group.get("raw_responses")
         _require(isinstance(responses, list) and bool(responses),
                  "{}.raw_responsesが空かlistではありません".format(label))
-        parent = parent_lookup[parent_id]
         target = parent.setdefault("replies", {"comments": []})
         _require(isinstance(target, dict) and isinstance(target.get("comments"), list),
                  "親スレッドのreplies.commentsが不正です: {}".format(parent_id))
