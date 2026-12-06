@@ -21,6 +21,8 @@ dev/
 ```
 
 - `video_info_raw_*.json`：動画APIレスポンス形式。`items[0].id` が動画ID。
+  - `items[0].snippet.title`：空でない文字列を必須とする。
+  - `items[0].snippet.description`：文字列を必須とする。キー欠落、`null`、数値などの非文字列値は不正データとして拒否する。
 - `channel_info_raw_*.json`：チャンネルAPIレスポンス形式。`items[0].id` がチャンネルID。
 - `comments_raw_*.json`：ページオブジェクトの配列。各ページの `items` にコメントスレッドを格納。
 - `comment_replies_raw_*.json`：`parent_id` と `raw_responses` を持つグループ配列。各レスポンスの `items` に返信を格納。
