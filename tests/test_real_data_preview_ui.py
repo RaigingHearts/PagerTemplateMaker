@@ -13,17 +13,17 @@ def write_dataset(root, name="youtube_data_video_2026-01-01", video_id="video", 
     folder = root / name
     folder.mkdir(parents=True)
     payloads = {
-        "video_info_raw_video.json": {"items": [{"id": video, "snippet": {
-            "channelId": channel, "title": "Real Data Video", "description": "Description"}}]},
-        "channel_info_raw_channel.json": {"items": [{"id": channel, "snippet": {
+        "video_info_raw_{}.json".format(video_id): {"items": [{"id": video_id, "snippet": {
+            "channelId": channel_id, "title": "Real Data Video", "description": "Description"}}]},
+        "channel_info_raw_{}.json".format(channel_id): {"items": [{"id": channel_id, "snippet": {
             "title": "Real Channel", "thumbnails": {}}}]},
-        "comments_raw_video.json": [{"items": [{"id": "thread", "snippet": {
-            "videoId": video, "channelId": channel,
+        "comments_raw_{}.json".format(video_id): [{"items": [{"id": "thread", "snippet": {
+            "videoId": video_id, "channelId": channel_id,
             "topLevelComment": {"id": "thread", "snippet": {
-                "channelId": channel, "videoId": video, "authorDisplayName": "Author",
+                "channelId": channel_id, "videoId": video_id, "authorDisplayName": "Author",
                 "textDisplay": "Real comment", "publishedAt": "2026-01-01T00:00:00Z",
                 "likeCount": 0}}}}]}],
-        "comment_replies_raw_video.json": [],
+        "comment_replies_raw_{}.json".format(video_id): [],
     }
     for name, value in payloads.items():
         (folder / name).write_text(json.dumps(value), encoding="utf-8")
