@@ -200,6 +200,46 @@ def test_preview_preserves_javascript_and_resolves_css_relative_assets(
 
 
 
+
+def test_preview_renders_jinja_include_from_application_directory(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    monkeypatch.setattr(main, "__file__", str(tmp_path / "main.py"))
+    (tmp_path / "included-fragment.html").write_text(
+        "<section>{{ video.title }}</section>", encoding="utf-8"
+    )
+    monkeypatch.setattr(
+        window, "_get_preview_data",
+        lambda: {"video": {"title": "Included title"}, "comments": []},
+    )
+    window.html_editor.setPlainText(
+        "{% include 'included-fragment.html' %}"
+    )
+
+    window._do_update_preview()
+
+    assert "<section>Included title</section>" in window.web_view.last_html
+
+
+def test_preview_removes_footer_and_preserves_surrounding_content(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    window.html_editor.setPlainText(
+        "<main>Keep before</main>"
+        "<footer>Copyright notice</footer>"
+        "<p>Keep after</p>"
+    )
+
+    window._do_update_preview()
+
+    assert "<main>Keep before</main>" in window.web_view.last_html
+    assert "<p>Keep after</p>" in window.web_view.last_html
+    assert "<footer>" not in window.web_view.last_html
+    assert "Copyright notice" not in window.web_view.last_html
+
+
 def test_checkbox_settings_are_saved_when_window_closes(qtbot, monkeypatch, tmp_path):
     source_root = appconfig.BASE_DIRPATH
     shutil.copytree(os.path.join(source_root, "default"), str(tmp_path / "default"))
