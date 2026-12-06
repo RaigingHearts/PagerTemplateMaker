@@ -46,6 +46,16 @@ class PreviewDataTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             load_preview_case({"video": {}, "channel": {}})
 
+    def test_video_description_must_be_a_string_when_present(self):
+        video = read_json(DEFAULT / "dummy-video-info.json")
+        video["items"][0]["snippet"]["description"] = None
+        with self.assertRaisesRegex(ValueError, "description"):
+            build_preview_context(
+                video,
+                read_json(DEFAULT / "dummy-comments.json"),
+                read_json(DEFAULT / "dummy-channel-info.json"),
+            )
+
     def test_comment_transformation_preserves_empty_page(self):
         self.assertEqual(build_preview_context(
             read_json(DEFAULT / "dummy-video-info.json"),
