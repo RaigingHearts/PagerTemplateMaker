@@ -101,3 +101,37 @@ Before deletion, complete the remaining checks:
 
 Until those checks are complete, retain both the historical branch and its
 remote counterpart.
+
+## Follow-up audit notes (2026-12-06)
+
+The 50 branch-only commits were reviewed as a historical change set and organized by functional workstream. The review identified these broad areas: JSON reading; template rendering and preview processing; test/package setup; CSS/JavaScript preview behavior; adapters and legacy backends; bundled and developer-case preview services; logging; developer-case File-I/O injection; thumbnail/Jinja regression fixes; and CI/test-fixture maintenance.
+
+This workstream-level classification is useful for tracking recovery, but it must not be mistaken for a verified one-to-one semantic disposition of every individual commit. Some historical changes were later amended, superseded, or folded into larger current modules, so the exact fate of every line-level change is not established by commit subjects or file-name mapping alone.
+
+### Current implementation and test comparison
+
+The following current counterparts were inspected: modules/foundation/json_reader.py, modules/foundation/app_adapters.py, modules/foundation/legacy_backends.py, modules/foundation/loggerconfig.py, modules/foundation/logmessages.py, modules/preview/preview_data.py, modules/preview/dev_case_detector.py, main.py preview-data selection, developer-case selection, rendering, and current tests for adapters, JSON reading, preview data, developer-case detection, GUI preview, and template markers.
+
+The current detector has protections not present in the historical version, including rejection of link/reparse-point roots, case directories, and required JSON files. The current backend and adapter tests also cover later atomic-write and error-handling behavior. These are current-side enhancements, not evidence that the historical branch itself contained them.
+
+### Test-coverage follow-up candidates
+
+The comparison identified areas where current implementation appears to retain the behavior, but a dedicated regression test equivalent to the historical test was not located:
+
+1. **Jinja template includes:** current main.py configures a FileSystemLoader, but a dedicated GUI preview test for an included template was not located.
+2. **Preview footer removal:** the current rendering path still contains footer-removal logic, but a focused regression test was not located.
+3. **Developer-preview service isolation:** the historical branch tested the standalone DeveloperPreviewService boundary. The current design performs this work through detector results and main.py; current tests cover detector validation and GUI selection, but not the same standalone service contract because that service no longer exists.
+4. **Missing or malformed normal-preview input:** current JSON reader and preview-data tests cover portions of error handling. An end-to-end test proving the complete normal-preview fallback behavior equivalent to the historical service tests was not located.
+
+These are test-coverage candidates, not confirmed functional regressions. This audit did not execute the test suite; it inspected the repository source and test definitions. Any new regression tests should be added only if the behavior remains part of the accepted current design.
+
+### Updated interim conclusion
+
+The inspected current source contains replacements for the major historical responsibilities. No concrete missing user-facing feature was established in the inspected areas. However, the following remain open before branch pruning:
+
+- A strict per-commit semantic disposition of all 50 commits.
+- Full comparison of historical test assertions and fixtures against current coverage, including the candidates above.
+- An explicit design decision on the removed GUI-independent service boundaries.
+- Local and remote branch-tip/worktree verification.
+
+Therefore this follow-up does not authorize deletion of the historical branch. Retain it until the remaining checks are completed and the final decision is recorded.
