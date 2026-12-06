@@ -131,10 +131,15 @@ def test_real_data_preview_escapes_fields_and_sanitizes_comment_html(
     video_data = json.loads(video_path.read_text(encoding="utf-8"))
     video_data["items"][0]["snippet"]["title"] = '<img src=x onerror="alert(1)">title'
     video_data["items"][0]["snippet"]["description"] = '<script>alert(2)</script>description'
+    video_data["items"][0]["snippet"]["thumbnails"] = {"high": {"url": "file:///private/local.png"}}
     video_path.write_text(json.dumps(video_data), encoding="utf-8")
 
     comments_path = dataset / "comments_raw_video.json"
     comments_data = json.loads(comments_path.read_text(encoding="utf-8"))
+    channel_path = dataset / "channel_info_raw_channel.json"
+    channel_data = json.loads(channel_path.read_text(encoding="utf-8"))
+    channel_data["items"][0]["snippet"]["thumbnails"] = {"high": {"url": "javascript:alert(6)"}}
+    channel_path.write_text(json.dumps(channel_data), encoding="utf-8")
     snippet = comments_data[0]["items"][0]["snippet"]["topLevelComment"]["snippet"]
     snippet["textDisplay"] = (
         '<script>alert(3)</script><b>bold</b>'
@@ -152,6 +157,8 @@ def test_real_data_preview_escapes_fields_and_sanitizes_comment_html(
         "<p>{{ video.snippet.title }}</p>"
         "<p>{{ video.snippet.description }}</p>"
         "<p>{{ comments[0].textDisplay }}</p>"
+        "<img src=\"{{ video.snippet.thumbnails.high.url }}\">"
+        "<img src=\"{{ video.snippet.channelThumbnailUrl }}\">"
     )
     window._do_update_preview()
 
@@ -163,6 +170,8 @@ def test_real_data_preview_escapes_fields_and_sanitizes_comment_html(
     assert 'href="javascript:' not in rendered
     assert "<b>bold</b>" in rendered
     assert 'href="https://example.com"' in rendered
+    assert "file://" not in rendered
+    assert "javascript:alert(6)" not in rendered
 
 
 def test_failed_real_data_load_restores_last_successful_selection(
