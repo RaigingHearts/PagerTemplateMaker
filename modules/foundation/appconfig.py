@@ -14,7 +14,7 @@ APP_FILEPATH = os.path.abspath(__file__)
 if getattr(sys, "frozen", False):
     BASE_DIRPATH = os.path.dirname(os.path.abspath(sys.executable))
 else:
-    BASE_DIRPATH = os.path.dirname(APP_FILEPATH)
+    BASE_DIRPATH = os.path.dirname(os.path.dirname(os.path.dirname(APP_FILEPATH)))
 
 APPNAME = "PagerTemplateMaker"
 APPTITLE = "PagerTemplateMaker"

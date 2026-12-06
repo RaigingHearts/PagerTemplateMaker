@@ -4,9 +4,9 @@ import json
 import os
 import shutil
 
-import appconfig
+from modules.foundation import appconfig
 import main
-from template_bundle import save_template_bundle
+from modules.templates.template_bundle import save_template_bundle
 
 
 class FakeWebView(main.QWidget):
@@ -30,6 +30,28 @@ def make_window(qtbot, monkeypatch, tmp_path):
     qtbot.addWidget(window)
     window.preview_timer.stop()
     return window
+
+
+def test_operation_logs_cover_preview_and_dev_case_detection(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    messages = []
+    monkeypatch.setattr(main.logmessages, "info", messages.append)
+    monkeypatch.setattr(
+        main, "detect_dev_cases",
+        lambda *args, **kwargs: {
+            "valid_cases": [], "invalid_cases": [], "errors": [], "case_data": {}
+        },
+    )
+
+    window.refresh_dev_cases()
+    window._do_update_preview()
+
+    assert any("[DEV-CASE] event=detect_complete" in m for m in messages)
+    assert any("[DEV-CASE] event=selection_restored" in m for m in messages)
+    assert any("[PREVIEW] event=start source=normal" in m for m in messages)
+    assert any("[PREVIEW] event=render_submitted source=normal" in m for m in messages)
 
 
 def test_checkbox_selection_changes_processed_template(qtbot, monkeypatch, tmp_path):
@@ -445,3 +467,45 @@ def test_first_run_settings_creation_failure_can_retry_on_close(
         saved_settings = json.load(stream)
     assert saved_settings["video_description"] is False
     assert window.settings_manager.last_error is None
+
+def test_settings_operation_logs_redact_paths_and_keep_event_names(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    messages = []
+    monkeypatch.setattr(main.logmessages, "info", messages.append)
+
+    window.load_settings()
+    assert window.save_settings() is True
+
+    assert "[SETTINGS] event=load_complete" in messages
+    assert "[SETTINGS] event=save_complete" in messages
+    assert str(tmp_path) not in "\\n".join(messages)
+
+
+def test_settings_failure_logs_keep_exception_type_without_path(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    messages = []
+    monkeypatch.setattr(
+        main.logmessages, "error", messages.append
+    )
+    monkeypatch.setattr(main.QMessageBox, "warning", lambda *args: None)
+
+    class FailingConfigStore:
+        def load_settings(self, defaults):
+            raise PermissionError("cannot read {}".format(tmp_path / "settings.json"))
+
+        def save_settings(self, settings):
+            raise OSError("cannot write {}".format(tmp_path / "settings.json"))
+
+    window.config_store = FailingConfigStore()
+    window.load_settings()
+    assert window.save_settings() is False
+
+    combined = "\\n".join(messages)
+    assert "[SETTINGS] event=load_failed error=PermissionError" in combined
+    assert "[SETTINGS] event=save_failed error=OSError" in combined
+    assert str(tmp_path) not in combined
+

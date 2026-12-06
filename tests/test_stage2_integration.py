@@ -4,11 +4,11 @@ import json
 import os
 import shutil
 
-import appconfig
+from modules.foundation import appconfig
 import main
-from app_adapters import ConfigStoreAdapter, FileIOAdapter
-from legacy_backends import StandardFileIOBackend
-from template_bundle import save_template_bundle, load_template_bundle
+from modules.foundation.app_adapters import ConfigStoreAdapter, FileIOAdapter
+from modules.foundation.legacy_backends import StandardFileIOBackend
+from modules.templates.template_bundle import save_template_bundle, load_template_bundle
 
 
 class FakeWebView(main.QWidget):

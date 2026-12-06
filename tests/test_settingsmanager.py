@@ -4,9 +4,9 @@ import os
 
 import pytest
 
-import logmessages
-from legacy_backends import StandardFileIOBackend
-from settingsmanager import SettingsManager
+from modules.foundation import logmessages
+from modules.foundation.legacy_backends import StandardFileIOBackend
+from modules.foundation.settingsmanager import SettingsManager
 
 
 @pytest.fixture(autouse=True)
@@ -250,3 +250,64 @@ def test_existing_user_settings_are_loaded_without_exists_check(
     assert loaded == original
     assert manager.save_blocked is False
     assert read_json(user_path) == original
+
+@pytest.mark.parametrize(
+    "failure_stage",
+    ["defaults_read", "user_read", "initial_create", "defaults_migration"],
+)
+def test_settings_manager_logs_do_not_expose_absolute_paths(
+    tmp_path, monkeypatch, failure_stage
+):
+    manager, defaults_path, user_path, defaults = make_manager(tmp_path)
+    if failure_stage == "user_read" or failure_stage == "defaults_migration":
+        os.makedirs(os.path.dirname(user_path))
+        with open(user_path, "w", encoding="utf-8") as stream:
+            json.dump({"comment_text": False}, stream)
+
+    backend = manager._file_io
+    original_read_json = backend.read_json
+    original_write_json_atomic = backend.write_json_atomic
+
+    def read_json(path):
+        if failure_stage == "defaults_read" and path == defaults_path:
+            raise OSError("cannot read {}".format(path))
+        if failure_stage == "user_read" and path == user_path:
+            raise PermissionError("cannot read {}".format(path))
+        return original_read_json(path)
+
+    def write_json_atomic(path, data):
+        if (
+            failure_stage == "initial_create" and path == user_path
+        ) or (
+            failure_stage == "defaults_migration" and path == user_path
+        ):
+            raise OSError("cannot write {}".format(path))
+        return original_write_json_atomic(path, data)
+
+    monkeypatch.setattr(backend, "read_json", read_json)
+    monkeypatch.setattr(backend, "write_json_atomic", write_json_atomic)
+    messages = []
+    monkeypatch.setattr(
+        logmessages, "error",
+        lambda message, **kwargs: messages.append((message, kwargs)),
+    )
+
+    manager.load_settings("template_designer", defaults)
+
+    assert messages
+    assert str(tmp_path) not in "\\n".join(message for message, _ in messages)
+    assert all("error=" in message for message, _ in messages)
+    assert all(not kwargs.get("exc_info") for _, kwargs in messages)
+
+def test_initial_settings_creation_log_does_not_expose_absolute_path(
+    tmp_path, monkeypatch
+):
+    manager, _, _, defaults = make_manager(tmp_path)
+    messages = []
+    monkeypatch.setattr(logmessages, "info", messages.append)
+
+    assert manager.load_settings("template_designer", {}) == defaults
+
+    assert "[SETTINGS] event=initial_create_complete" in messages
+    assert str(tmp_path) not in "\\n".join(messages)
+

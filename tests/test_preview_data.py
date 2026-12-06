@@ -3,8 +3,8 @@ import json
 from pathlib import Path
 import unittest
 
-from dev_case_detector import detect_dev_cases
-from preview_data import build_preview_context, load_preview_case
+from modules.preview.dev_case_detector import detect_dev_cases
+from modules.preview.preview_data import build_preview_context, load_preview_case
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = ROOT / "default"
@@ -45,6 +45,16 @@ class PreviewDataTests(unittest.TestCase):
     def test_invalid_case_payload_is_rejected(self):
         with self.assertRaises(ValueError):
             load_preview_case({"video": {}, "channel": {}})
+
+    def test_video_description_must_be_a_string_when_present(self):
+        video = read_json(DEFAULT / "dummy-video-info.json")
+        video["items"][0]["snippet"]["description"] = None
+        with self.assertRaisesRegex(ValueError, "description"):
+            build_preview_context(
+                video,
+                read_json(DEFAULT / "dummy-comments.json"),
+                read_json(DEFAULT / "dummy-channel-info.json"),
+            )
 
     def test_comment_transformation_preserves_empty_page(self):
         self.assertEqual(build_preview_context(

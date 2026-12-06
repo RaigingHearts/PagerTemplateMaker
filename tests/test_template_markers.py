@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from template_markers import MARKER_KEYS, apply_display_item_markers
+from modules.templates.template_markers import MARKER_KEYS, apply_display_item_markers
 
 
 class DisplayItemMarkerTests(unittest.TestCase):

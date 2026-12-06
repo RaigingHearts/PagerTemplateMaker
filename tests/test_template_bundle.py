@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-import template_bundle
-from template_bundle import TEMPLATE_SUFFIX, build_bundle_name, load_template_bundle, save_template_bundle
+from modules.templates import template_bundle
+from modules.templates.template_bundle import TEMPLATE_SUFFIX, build_bundle_name, load_template_bundle, save_template_bundle
 
 
 class TemplateBundleNameTests(unittest.TestCase):
@@ -45,8 +45,8 @@ class TemplateBundlePersistenceTests(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(saved, "static", "images", "logo.svg")))
 
     def test_save_uses_injected_file_io_for_transactional_operations(self):
-        from app_adapters import FileIOAdapter
-        from legacy_backends import StandardFileIOBackend
+        from modules.foundation.app_adapters import FileIOAdapter
+        from modules.foundation.legacy_backends import StandardFileIOBackend
 
         class RecordingBackend(StandardFileIOBackend):
             def __init__(self):

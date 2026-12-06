@@ -6,9 +6,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-import dev_case_detector
-import legacy_backends
-from dev_case_detector import detect_dev_cases
+from modules.preview import dev_case_detector
+from modules.foundation import legacy_backends
+from modules.preview.dev_case_detector import detect_dev_cases
 
 ROOT = Path(__file__).resolve().parents[1]
 DEV = ROOT / "dev"

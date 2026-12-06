@@ -2,8 +2,8 @@
 import os
 import re
 
-from app_adapters import FileIOAdapter
-from legacy_backends import StandardFileIOBackend
+from modules.foundation.app_adapters import FileIOAdapter
+from modules.foundation.legacy_backends import StandardFileIOBackend
 
 TEMPLATE_SUFFIX = "_commentspager_template"
 INVALID_NAME_CHARS = re.compile(r'[<>:"/\\\\|?*]')

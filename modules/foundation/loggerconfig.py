@@ -5,7 +5,7 @@ import os
 import sys
 from logging.handlers import RotatingFileHandler
 
-import appconfig
+from modules.foundation import appconfig
 
 
 _LOGGER_MARKER = "_pager_template_maker_configured"

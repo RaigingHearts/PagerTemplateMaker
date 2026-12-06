@@ -3,8 +3,8 @@
 import os
 
 import main
-from app_adapters import FileIOAdapter, ConfigStoreAdapter
-from legacy_backends import StandardFileIOBackend
+from modules.foundation.app_adapters import FileIOAdapter, ConfigStoreAdapter
+from modules.foundation.legacy_backends import StandardFileIOBackend
 
 
 class FakeWebView(main.QWidget):

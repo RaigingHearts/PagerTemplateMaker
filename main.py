@@ -6,26 +6,29 @@ import sys
 from urllib.parse import urljoin
 import copy
 
-import appconfig
-import loggerconfig
-import logmessages
-import settingsmanager
+from modules.foundation import appconfig
+from modules.foundation import loggerconfig
+from modules.foundation import logmessages
+from modules.foundation import settingsmanager
 
-from template_bundle import build_bundle_name, load_template_bundle, save_template_bundle
-from template_markers import apply_display_item_markers
+from modules.templates.template_bundle import build_bundle_name, load_template_bundle, save_template_bundle
+from modules.templates.template_markers import apply_display_item_markers
 
 from jinja2 import (Environment, FileSystemLoader,  # Templateをインポート
                     Template)
+
+from modules.preview.html_sanitizer import sanitize_preview_context
 from PyQt5.QtCore import Qt, QTimer, QUrl
 from PyQt5.QtWebEngineWidgets import QWebEngineView
 from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QGroupBox,
                              QHBoxLayout, QInputDialog, QMainWindow, QMessageBox, QPushButton,
                              QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
-from preview_data import build_preview_context, load_preview_case
-from dev_case_detector import detect_dev_cases
-from app_adapters import FileIOAdapter, ConfigStoreAdapter
-from legacy_backends import StandardFileIOBackend
+from modules.preview.preview_data import build_preview_context, load_preview_case
+from modules.preview.dev_case_detector import detect_dev_cases
+from modules.preview.real_data_preview import discover_real_data_sets, load_real_data_preview
+from modules.foundation.app_adapters import FileIOAdapter, ConfigStoreAdapter
+from modules.foundation.legacy_backends import StandardFileIOBackend
 
 
 def preview_root_for_css(static_source):
@@ -218,6 +221,34 @@ class TemplateDesignerApp(QMainWindow):
         self.dev_case_layout.addLayout(self.dev_case_buttons_layout)
         self.settings_layout.addWidget(self.dev_case_group)
 
+        # 実データプレビュー（開発用RAWケース選択とは独立した一時状態）
+        self.real_data_group = QGroupBox("実データプレビュー")
+        self.real_data_layout = QVBoxLayout()
+        self.real_data_group.setLayout(self.real_data_layout)
+        self.real_data_diagnostic_checkbox = QCheckBox("詳細ログを出力")
+        self.real_data_diagnostic_checkbox.setToolTip(
+            "実データプレビューの読み込み・検証・返信結合の処理経過をコンソールとログファイルに出力します。"
+        )
+        self.real_data_layout.addWidget(self.real_data_diagnostic_checkbox)
+        self.real_data_selector = QComboBox()
+        self.real_data_selector.addItem("データセットを選択", None)
+        self.real_data_layout.addWidget(self.real_data_selector)
+        self.real_data_buttons_layout = QHBoxLayout()
+        self.refresh_real_data_button = QPushButton("データ再検出")
+        self.refresh_real_data_button.clicked.connect(self.refresh_real_data_sets)
+        self.real_data_buttons_layout.addWidget(self.refresh_real_data_button)
+        self.load_real_data_button = QPushButton("実データ読込")
+        self.load_real_data_button.clicked.connect(self.load_real_data_preview)
+        self.real_data_buttons_layout.addWidget(self.load_real_data_button)
+        self.end_real_data_button = QPushButton("実データプレビュー終了")
+        self.end_real_data_button.clicked.connect(self.end_real_data_preview)
+        self.real_data_buttons_layout.addWidget(self.end_real_data_button)
+        self.real_data_layout.addLayout(self.real_data_buttons_layout)
+        self.show_real_data_results_button = QPushButton("検出結果")
+        self.show_real_data_results_button.clicked.connect(self.show_real_data_results)
+        self.real_data_layout.addWidget(self.show_real_data_results_button)
+        self.settings_layout.addWidget(self.real_data_group)
+
         self.settings_layout.addStretch(1) # 残りのスペースを埋める
 
         # --- 右側のプレビュー部分 ---
@@ -235,9 +266,14 @@ class TemplateDesignerApp(QMainWindow):
         self.current_css_path = None
         self.dev_case_result = {"valid_cases": [], "invalid_cases": [], "errors": [], "case_data": {}}
         self.dev_case_root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dev")
+        self.real_data_root = os.path.join(self.dev_case_root, "real-data")
+        self.real_data_result = {"datasets": [], "errors": []}
+        self.real_data_preview_data = None
+        self.last_successful_real_data_path = None
 
-        # 開発用ケースは起動時に検出する。選択状態は保存せず毎回通常プレビューから開始。
+        # 開発用ケースと実データセットは別々に検出する。
         self.refresh_dev_cases()
+        self.refresh_real_data_sets()
 
         # 初期コンテンツの読み込み
         self.load_initial_content()
@@ -276,7 +312,7 @@ class TemplateDesignerApp(QMainWindow):
         comments_raw_data = self.load_json_data(comments_path)
         channel_data = self.load_json_data(channel_path)
 
-        return build_preview_context(
+        return sanitize_preview_context(build_preview_context(
             video_data,
             comments_raw_data,
             channel_data,
@@ -285,7 +321,7 @@ class TemplateDesignerApp(QMainWindow):
                 'comments': comments_path,
                 'channel': channel_path,
             },
-        )
+        ))
 
     def refresh_dev_cases(self):
         """再検出して有効ケースだけを選択肢へ反映する。"""
@@ -294,6 +330,12 @@ class TemplateDesignerApp(QMainWindow):
             self.dev_case_root, include_data=True, file_io=self.file_io
         )
         self.dev_case_result = result
+        logmessages.info(
+            "[DEV-CASE] event=detect_complete valid={} invalid={} errors={}".format(
+                len(result["valid_cases"]), len(result["invalid_cases"]),
+                len(result["errors"]),
+            )
+        )
 
         self.dev_case_selector.blockSignals(True)
         self.dev_case_selector.clear()
@@ -306,6 +348,103 @@ class TemplateDesignerApp(QMainWindow):
             restored_index if restored_index >= 0 else 0
         )
         self.dev_case_selector.blockSignals(False)
+        logmessages.info(
+            "[DEV-CASE] event=selection_restored selected={}".format(
+                "normal" if self.dev_case_selector.currentData() is None
+                else "case"
+            )
+        )
+        self.update_preview()
+
+    def refresh_real_data_sets(self):
+        """実データルート直下のデータセットフォルダーを再検出する。"""
+        previous_path = self.real_data_selector.currentData()
+        result = discover_real_data_sets(
+            self.real_data_root, self.file_io,
+            diagnostic=self.real_data_diagnostic_checkbox.isChecked(),
+        )
+        self.real_data_result = result
+        available_paths = {dataset["path"] for dataset in result["datasets"]}
+        loaded_path_was_removed = (
+            self.last_successful_real_data_path is not None
+            and self.last_successful_real_data_path not in available_paths
+        )
+        if loaded_path_was_removed:
+            # Do not keep displaying a dataset that no longer exists in the
+            # refreshed discovery result. Return to the normal/dev preview.
+            self.real_data_preview_data = None
+            self.last_successful_real_data_path = None
+            self.dev_case_group.setEnabled(True)
+            previous_path = None
+
+        self.real_data_selector.blockSignals(True)
+        self.real_data_selector.clear()
+        self.real_data_selector.addItem("データセットを選択", None)
+        for dataset in result["datasets"]:
+            self.real_data_selector.addItem(dataset["name"], dataset["path"])
+        restored_index = self.real_data_selector.findData(previous_path)
+        self.real_data_selector.setCurrentIndex(restored_index if restored_index >= 0 else 0)
+        self.real_data_selector.blockSignals(False)
+        self.update_preview()
+
+    def show_real_data_results(self):
+        """実データセットの検出結果とルート診断を表示する。"""
+        result = self.real_data_result
+        names = [item["name"] for item in result["datasets"]]
+        lines = ["検出データセット: {}".format("、".join(names) if names else "なし")]
+        if result["errors"]:
+            lines.append("")
+            lines.append("検出エラー:")
+            lines.extend("- {}".format(error) for error in result["errors"])
+        elif not names:
+            lines.append("")
+            lines.append("dev/real-data/ 直下にデータセットフォルダーがありません。")
+        QMessageBox.information(self, "実データセットの検出結果", "\n".join(lines))
+
+    def load_real_data_preview(self):
+        """選択された実データセットを読み取り専用で読み込み、プレビューする。"""
+        dataset_path = self.real_data_selector.currentData()
+        if not dataset_path:
+            QMessageBox.warning(self, "実データプレビュー", "先に実データセットを選択してください。")
+            return
+        try:
+            context = load_real_data_preview(
+                dataset_path, self.file_io,
+                diagnostic=self.real_data_diagnostic_checkbox.isChecked(),
+            )
+        except (OSError, ValueError) as error:
+            logmessages.error(
+                "[REAL-DATA] event=load_failed reason=io_or_validation_error"
+            )
+            QMessageBox.warning(self, "実データ読み込みエラー", str(error))
+            previous_index = self.real_data_selector.findData(
+                self.last_successful_real_data_path
+            )
+            if previous_index >= 0:
+                self.real_data_selector.setCurrentIndex(previous_index)
+            else:
+                self.real_data_selector.setCurrentIndex(0)
+                self.real_data_preview_data = None
+                self.last_successful_real_data_path = None
+                self.dev_case_group.setEnabled(True)
+                self.update_preview()
+            return
+        self.real_data_preview_data = context
+        self.last_successful_real_data_path = dataset_path
+        logmessages.info(
+            "[REAL-DATA] event=load_complete comments={}".format(
+                len(context.get("comments", []))
+            )
+        )
+        self.dev_case_group.setEnabled(False)
+        self.update_preview()
+
+    def end_real_data_preview(self):
+        """実データプレビューを終了し、直前の通常/開発用プレビューへ戻す。"""
+        self.real_data_preview_data = None
+        self.last_successful_real_data_path = None
+        logmessages.info("[REAL-DATA] event=preview_ended")
+        self.dev_case_group.setEnabled(True)
         self.update_preview()
 
     def show_dev_case_results(self):
@@ -335,7 +474,9 @@ class TemplateDesignerApp(QMainWindow):
         )
 
     def _get_preview_data(self):
-        """選択中ケース、または固定デフォルトのプレビュー用データを返す。"""
+        """実データ、選択中開発ケース、または固定デフォルトのデータを返す。"""
+        if self.real_data_preview_data is not None:
+            return sanitize_preview_context(copy.deepcopy(self.real_data_preview_data))
         case_name = self.dev_case_selector.currentData()
         if case_name is None:
             return self._get_dummy_data()
@@ -344,7 +485,7 @@ class TemplateDesignerApp(QMainWindow):
             # 再検出との競合や不整合時は通常プレビューへ安全にフォールバック。
             return self._get_dummy_data()
         # build_preview_context は一部フィールドを正規化するため、検出結果を複製して渡す。
-        return load_preview_case(copy.deepcopy(case_data))
+        return sanitize_preview_context(load_preview_case(copy.deepcopy(case_data)))
 
     def _apply_toggle_markers(self, html_string):
         """チェックボックスの状態に応じて項目別HTMLブロックを確定する。"""
@@ -365,11 +506,20 @@ class TemplateDesignerApp(QMainWindow):
 
     def _do_update_preview(self):
         """実際のプレビュー更新処理（UI更新のみ）"""
+        source = (
+            "real-data" if self.real_data_preview_data is not None
+            else "dev-case" if self.dev_case_selector.currentData() is not None
+            else "normal"
+        )
+        logmessages.info("[PREVIEW] event=start source={}".format(source))
         html_content = self.html_editor.toPlainText()
         css_content = self.css_editor.toPlainText()
 
         # プレビュー用にJinja2テンプレートをダミーデータでレンダリング
-        env = Environment(loader=FileSystemLoader(os.path.dirname(os.path.abspath(__file__)))) # 現在のディレクトリをベースに
+        env = Environment(
+            loader=FileSystemLoader(os.path.dirname(os.path.abspath(__file__))),
+            autoescape=True,
+        )  # テンプレートへ渡すデータ値は既定でHTMLエスケープする
         template = env.from_string(html_content) # エディタのテキストを直接テンプレートとして扱う
 
         # static_url関数をJinja2環境に追加
@@ -421,6 +571,7 @@ class TemplateDesignerApp(QMainWindow):
         )
         base_url = QUrl.fromLocalFile(os.path.abspath(preview_root) + os.sep)
         self.web_view.setHtml(final_html_for_preview, base_url)
+        logmessages.info("[PREVIEW] event=render_submitted source={}".format(source))
 
     def load_initial_content(self):
         """
@@ -480,12 +631,12 @@ class TemplateDesignerApp(QMainWindow):
 
     def load_settings(self):
         """既定値とappdata内のユーザー設定を統合して読み込む"""
-        user_settings_filepath = os.path.join(appconfig.APPDATA_DIRPATH, 'settings.json')
         try:
             fallback_defaults = {key: True for key in self.get_settings()}
             settings = self.config_store.load_settings(fallback_defaults)
             self.set_settings(settings)
-            logmessages.info("ユーザー設定を {} から読み込みました。".format(user_settings_filepath))
+            if not (self.settings_manager and self.settings_manager.last_error):
+                logmessages.info("[SETTINGS] event=load_complete")
             if self.settings_manager and self.settings_manager.last_error:
                 if self.settings_manager.save_blocked:
                     warning_text = (
@@ -499,22 +650,21 @@ class TemplateDesignerApp(QMainWindow):
                     ).format(self.settings_manager.last_error)
                 QMessageBox.warning(self, "設定読み込みエラー", warning_text)
         except json.JSONDecodeError:
-            logmessages.error("ユーザー設定 {} のJSON形式が不正です。".format(user_settings_filepath))
+            logmessages.error("[SETTINGS] event=load_failed error=JSONDecodeError")
             QMessageBox.warning(self, "設定読み込みエラー", "設定ファイルのJSON形式が不正です。")
         except Exception as e:
-            logmessages.error("設定ファイルの読み込み中にエラーが発生しました: {}".format(e), exc_info=True)
+            logmessages.error("[SETTINGS] event=load_failed error={}".format(type(e).__name__))
             QMessageBox.warning(self, "設定読み込みエラー", str(e))
 
     def save_settings(self):
         """現在のチェックボックス状態をappdata内のユーザー設定へ保存する"""
-        user_settings_filepath = os.path.join(appconfig.APPDATA_DIRPATH, 'settings.json')
         settings = self.get_settings()
         try:
             self.config_store.save_settings(settings)
-            logmessages.info("ユーザー設定を {} に保存しました。".format(user_settings_filepath))
+            logmessages.info("[SETTINGS] event=save_complete")
             return True
         except Exception as e:
-            logmessages.error("ユーザー設定の保存中にエラーが発生しました: {}".format(e), exc_info=True)
+            logmessages.error("[SETTINGS] event=save_failed error={}".format(type(e).__name__))
             QMessageBox.warning(self, "設定保存エラー", str(e))
             return False
 
@@ -594,13 +744,16 @@ class TemplateDesignerApp(QMainWindow):
             initial_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'default')
         bundle_path = QFileDialog.getExistingDirectory(self, "テンプレートセットを選択", initial_dir)
         if not bundle_path:
+            logmessages.info("[BUNDLE] event=load_cancelled")
             return
         try:
             html_content, css_content, static_source = load_template_bundle(
                 bundle_path, file_io=self.file_io
             )
         except (OSError, ValueError) as error:
-            logmessages.error("テンプレートセットの読み込みに失敗しました: {}".format(error), exc_info=True)
+            logmessages.error(
+                "[BUNDLE] event=load_failed reason=io_or_validation_error"
+            )
             QMessageBox.warning(self, "読み込みエラー", str(error))
             return
         self.html_editor.setPlainText(html_content)
@@ -611,6 +764,7 @@ class TemplateDesignerApp(QMainWindow):
             if static_source else None
         )
         self._do_update_preview()
+        logmessages.info("[BUNDLE] event=load_complete")
 
     def save_template_bundle_dialog(self):
         """現在の編集内容を独立したテンプレートセットとして保存する。"""
@@ -618,6 +772,7 @@ class TemplateDesignerApp(QMainWindow):
         output_root = os.path.join(base_dir, 'custom_template_output')
         base_name, accepted = QInputDialog.getText(self, "テンプレートセット保存", "テンプレート名:")
         if not accepted:
+            logmessages.info("[BUNDLE] event=save_cancelled")
             return
         try:
             bundle_name = build_bundle_name(base_name)
@@ -632,6 +787,7 @@ class TemplateDesignerApp(QMainWindow):
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No
             )
             if answer != QMessageBox.Yes:
+                logmessages.info("[BUNDLE] event=overwrite_cancelled")
                 return
             overwrite = True
         try:
@@ -644,11 +800,13 @@ class TemplateDesignerApp(QMainWindow):
                 file_io=self.file_io,
             )
         except (OSError, ValueError) as error:
-            logmessages.error("テンプレートセットの保存に失敗しました: {}".format(error), exc_info=True)
+            logmessages.error(
+                "[BUNDLE] event=save_failed reason=io_or_validation_error"
+            )
             QMessageBox.critical(self, "保存エラー", str(error))
             return
         self.save_settings()
-        logmessages.info("テンプレートセットを保存しました: {}".format(saved_path))
+        logmessages.info("[BUNDLE] event=save_complete")
         QMessageBox.information(self, "保存完了", "テンプレートセットを保存しました。\n{}".format(saved_path))
 
 

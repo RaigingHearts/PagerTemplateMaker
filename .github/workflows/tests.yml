@@ -8,6 +8,8 @@ on:
       - feature/issue-8-template-bundle-save
       - feature/issue-10-dev-case-detector
       - feature/issue-10-io-adapter-integration
+      - feature/issue-9-regression-validation
+      - feature/issue-18-real-data-preview
   workflow_dispatch:
 
 permissions:
@@ -50,5 +52,17 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-dev.txt
 
-      - name: Run unit and GUI tests
-        run: python -m pytest -v
+      - name: Prepare test result directory
+        run: python -c "from pathlib import Path; Path('test-results').mkdir(exist_ok=True)"
+
+      - name: Run unit, GUI, and real WebEngine tests
+        run: python -m pytest -v --junitxml=test-results/pytest-results.xml
+
+      - name: Upload pytest result report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-results-${{ matrix.os }}-py${{ matrix.python-version }}
+          path: test-results/pytest-results.xml
+          if-no-files-found: warn
+          retention-days: 14

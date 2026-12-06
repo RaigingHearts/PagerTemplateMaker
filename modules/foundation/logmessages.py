@@ -2,7 +2,7 @@
 
 import logging
 
-import loggerconfig
+from modules.foundation import loggerconfig
 
 
 def get_logger(name=None):
