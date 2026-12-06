@@ -73,3 +73,5 @@ Windows 7 / Python 3.8.10 のローカル実データセットで確認する。
 - `textDisplay` は `a`、`b`、`strong`、`i`、`em`、`u`、`s`、`br`、`p`、`div`、`span`、`ul`、`ol`、`li`、`blockquote` のみ許可する。
 - リンク属性は `href` と `title` のみ許可し、URLスキームは `http`、`https`、`mailto` に限定する。イベント属性、`style`、画像・埋め込み要素などは許可しない。
 - このサニタイズはMakerの利用者が編集するテンプレート自体を制限するものではなく、テンプレートへ渡す外部データ値の信頼境界を保護する。
+
+- 動画・チャンネルのサムネイルURLは `http` / `https` の絶対URLだけをプレビューへ渡す。`file:`、`javascript:`、`data:` などのスキームは画像参照から除外する。
