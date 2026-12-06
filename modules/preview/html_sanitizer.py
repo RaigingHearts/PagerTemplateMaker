@@ -32,7 +32,7 @@ def _safe_link_attribute(tag, name, value):
         for character in value
     ):
         return False
-    if "\\\\" in value:
+    if chr(92) in value:
         return False
 
     try:
