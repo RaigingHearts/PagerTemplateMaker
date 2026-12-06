@@ -414,6 +414,7 @@ class TemplateDesignerApp(QMainWindow):
                 self.real_data_preview_data = None
                 self.last_successful_real_data_path = None
                 self.dev_case_group.setEnabled(True)
+                self.update_preview()
             return
         self.real_data_preview_data = context
         self.last_successful_real_data_path = dataset_path
