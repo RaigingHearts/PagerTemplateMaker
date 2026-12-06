@@ -407,9 +407,13 @@ class TemplateDesignerApp(QMainWindow):
             previous_index = self.real_data_selector.findData(
                 self.last_successful_real_data_path
             )
-            self.real_data_selector.setCurrentIndex(
-                previous_index if previous_index >= 0 else 0
-            )
+            if previous_index >= 0:
+                self.real_data_selector.setCurrentIndex(previous_index)
+            else:
+                self.real_data_selector.setCurrentIndex(0)
+                self.real_data_preview_data = None
+                self.last_successful_real_data_path = None
+                self.dev_case_group.setEnabled(True)
             return
         self.real_data_preview_data = context
         self.last_successful_real_data_path = dataset_path
