@@ -9,10 +9,9 @@ class FakeWebView(main.QWidget):
         self.last_base_url = base_url
 
 
-def write_dataset(root):
-    folder = root / "youtube_data_video_2026-01-01"
+def write_dataset(root, name="youtube_data_video_2026-01-01", video_id="video", channel_id="channel"):
+    folder = root / name
     folder.mkdir(parents=True)
-    video, channel = "video", "channel"
     payloads = {
         "video_info_raw_video.json": {"items": [{"id": video, "snippet": {
             "channelId": channel, "title": "Real Data Video", "description": "Description"}}]},
@@ -117,3 +116,82 @@ def test_real_data_diagnostic_logging_checkbox_is_opt_in(qtbot, monkeypatch, tmp
     window.real_data_diagnostic_checkbox.setChecked(True)
     window.load_real_data_button.click()
     assert calls[-1] is True
+
+
+
+def test_real_data_preview_escapes_fields_and_sanitizes_comment_html(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch)
+    root = tmp_path / "real-data"
+    root.mkdir()
+    dataset = write_dataset(root)
+
+    video_path = dataset / "video_info_raw_video.json"
+    video_data = json.loads(video_path.read_text(encoding="utf-8"))
+    video_data["items"][0]["snippet"]["title"] = '<img src=x onerror="alert(1)">title'
+    video_data["items"][0]["snippet"]["description"] = '<script>alert(2)</script>description'
+    video_path.write_text(json.dumps(video_data), encoding="utf-8")
+
+    comments_path = dataset / "comments_raw_video.json"
+    comments_data = json.loads(comments_path.read_text(encoding="utf-8"))
+    snippet = comments_data[0]["items"][0]["snippet"]["topLevelComment"]["snippet"]
+    snippet["textDisplay"] = (
+        '<script>alert(3)</script><b>bold</b>'
+        '<img src=x onerror="alert(4)">'
+        '<a href="javascript:alert(5)">bad</a>'
+        '<a href="https://example.com">good</a>'
+    )
+    comments_path.write_text(json.dumps(comments_data), encoding="utf-8")
+
+    window.real_data_root = str(root)
+    window.refresh_real_data_sets()
+    window.real_data_selector.setCurrentIndex(1)
+    window.load_real_data_button.click()
+    window.html_editor.setPlainText(
+        "<p>{{ video.snippet.title }}</p>"
+        "<p>{{ video.snippet.description }}</p>"
+        "<p>{{ comments[0].textDisplay }}</p>"
+    )
+    window._do_update_preview()
+
+    rendered = window.web_view.last_html
+    assert '&lt;img src=x onerror=&#34;alert(1)&#34;&gt;title' in rendered
+    assert '&lt;script&gt;alert(2)&lt;/script&gt;description' in rendered
+    assert "<script>" not in rendered
+    assert "onerror=" not in rendered
+    assert 'href="javascript:' not in rendered
+    assert "<b>bold</b>" in rendered
+    assert 'href="https://example.com"' in rendered
+
+
+def test_failed_real_data_load_restores_last_successful_selection(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch)
+    root = tmp_path / "real-data"
+    root.mkdir()
+    dataset_a = write_dataset(root, name="dataset-a", video_id="video-a", channel_id="channel-a")
+    dataset_b = write_dataset(root, name="dataset-b", video_id="video-b", channel_id="channel-b")
+    bad_video = dataset_b / "video_info_raw_video-b.json"
+    bad_video.write_text("{invalid json", encoding="utf-8")
+
+    warnings = []
+    monkeypatch.setattr(main.QMessageBox, "warning", lambda *args: warnings.append(args))
+    window.real_data_root = str(root)
+    window.refresh_real_data_sets()
+    window.real_data_selector.setCurrentIndex(
+        window.real_data_selector.findData(str(dataset_a))
+    )
+    window.load_real_data_button.click()
+    assert window.real_data_preview_data["video"]["id"] == "video-a"
+
+    window.real_data_selector.setCurrentIndex(
+        window.real_data_selector.findData(str(dataset_b))
+    )
+    window.load_real_data_button.click()
+
+    assert warnings
+    assert window.real_data_selector.currentData() == str(dataset_a)
+    assert window.last_successful_real_data_path == str(dataset_a)
+    assert window.real_data_preview_data["video"]["id"] == "video-a"
