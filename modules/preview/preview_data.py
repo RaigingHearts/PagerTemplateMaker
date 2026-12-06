@@ -89,8 +89,6 @@ def build_preview_context(video_data, comments_raw_data, channel_data,
         video_snippet["channelThumbnailUrl"] = thumbnail_url
     if "channelTitle" not in video_snippet:
         video_snippet["channelTitle"] = channel_snippet.get("title", "不明なチャンネル")
-    if "description" in video_snippet:
-        video_snippet["description"] = video_snippet["description"].replace("\n", "<br>")
     return {
         "video": video_item,
         "comments": processed_comments,
