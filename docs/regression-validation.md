@@ -52,6 +52,24 @@ PR #19 統合後の171件に、プレビュー・開発用ケースの操作ロ�
 
 この結果は PR #19 の統合後に利用者がローカル実行した全171件の結果である。Issue #18 の実データRAWプレビュー関連テストを含む統合ブランチ全体で合格した。
 
+### GitHub Actions による実WebEngine検証・結果保存の拡張（2026-12-06）
+
+Issue #9 のGUI検証を補完するため、GitHub Actions に次の仕組みを追加した。
+
+- 既存の Ubuntu 22.04 / Windows Server 2022、Python 3.8 のテストマトリクスを維持する。
+- pytest の実行結果を JUnit XML（`test-results/pytest-results.xml`）として出力する。
+- 成否にかかわらず、JUnit XML を Actions artifact としてアップロードする。成果物の保持期間は14日。
+- `tests/test_webengine_render_smoke.py` を追加し、FakeWebView ではなく実際の PyQt5 QtWebEngine を起動して、HTMLの読み込み、日本語DOMテキスト、外部CSSの適用、相対パスで指定したSVG画像の読み込みを検証する。
+
+対象コミット：
+- 実WebEngineスモークテスト追加: `393e4ec9cbeb3d021af7be4e791d84c8f7477f11`
+- JUnit XML と成果物アップロード: `45182339a509f174f234910dc4ed00421734766c`
+- JUnit出力先ディレクトリ作成: `c0ee6021620fffc3c461d28fb51f50fa5d31aae6`
+
+**検証状態：実装済み・Actions実行結果待ち。** 実WebEngineテストが両ランナーで成功するまでは、Chromium描画のCI検証を完了扱いにしない。ホストされた Windows Server 2022 の成功は Windows 7 上のWebEngine描画互換性を保証しない。また、このスモークテストはテスト用HTML/CSS/SVGを読み込むものであり、Makerが実際に保存した任意のテンプレートセットやPager側の取り込み・生成を検証するものではない。
+
+JUnit XML はテスト件数・失敗情報を機械可読で保存するためのものであり、テストの対象範囲自体を拡張するものではない。既存の FakeWebView によるGUI統合テストも引き続き実行する。
+
 ### 主なテスト領域
 
 | 領域 | 主なテストファイル | 確認内容 |
