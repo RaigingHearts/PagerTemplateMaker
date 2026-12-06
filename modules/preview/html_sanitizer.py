@@ -33,10 +33,12 @@ def _safe_image_url(value):
     if not isinstance(value, str):
         return value
     try:
-        scheme = urlsplit(value.strip()).scheme.lower()
+        parsed = urlsplit(value.strip())
     except ValueError:
         return ""
-    return value if scheme in ("http", "https") else ""
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        return ""
+    return value
 
 
 def sanitize_preview_context(context):
