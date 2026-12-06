@@ -27,11 +27,11 @@ Issue #9 の検証では、テスト件数だけでなく、GUI実操作・テ�
 
 上記 `c9ea665` の検証後、PTM-21-07〜09の対応として画像ホスト制限、描画出力アサーション、GUI/Pager手動確認一覧の整合を追加した。
 
-- 初回Actions Run #181/#184（HEAD `9f214029`）は失敗。新しい描画アサーションにより、テスト用データセットAの動画snippetに既定HTMLテンプレートが参照する `thumbnails.high.url` がないことが判明した。これはテストデータの不足であり、アプリケーション側の再検出処理の失敗ではない。
-- `write_dataset()` の動画snippetにYouTube形式の `thumbnails.high.url` を追加し、描画テストが実データAと通常ダミーデータの双方をレンダリングできるようにした。修正コミット: `5de211f4be6ce7e10a0738ae9656f87befc71c29`。
-- 修正後のActions Run #189（Push）/#190（Pull Request）は、上記修正HEADで実行中。完了結果を確認するまでは最新コードのCI合格とは扱わない。
-- この追加レビュー対応後の最新HEADについて、Windows 7ローカル全テストも再実行が必要。`c9ea665` の `189 passed, 1 skipped` を最新HEADの結果として流用しない。
-
+- 初回Actions Run #181/#184（HEAD `9f214029`）は失敗。新しい描画アサーションにより、テスト用データセットAの動画snippetに既定HTMLテンプレートが参照する `thumbnails.high.url` がないことが判明した。アプリケーション側の再検出処理の失敗ではなく、テストデータの不足だった。
+- `write_dataset()` に `thumbnails.high.url` を追加し、実データAと通常ダミーデータの双方を描画できるようにした。修正後のコード・テスト状態（HEAD `84df1f552fddb25bb2817c4072646e6f3a7f2cc4`）ではActions Push #187 / Pull Request #188 が成功した。
+- その後の一時的なテストfixture括弧の過剰修正により、HEAD `5de211f` および `31ee0b5` のActions #189〜#192は失敗した。余分な括弧を除去し、fixtureを成功済みの `84df1f` と同じ内容へ戻した。
+- **最新HEAD `8f35355b071f8eab82d7b289f3998e2e67b46873`** に対するActions Push #193 / Pull Request #194 は、Windows Server 2022 / Python 3.8 と Ubuntu 22.04 / Python 3.8 の全ジョブが成功した。
+- 最新HEADに対するWindows 7ローカル全テストは未実施。`c9ea665` の `189 passed, 1 skipped` を最新HEADの結果として流用しない。Windows 7ローカル環境で改めて `python -m pytest` を実行し、結果を記録する。
 ### 実データプレビュー画像URLの許可方針
 
 実データRAWに含まれる画像URLは、プレビュー内から意図しないローカル・プライベートネットワーク宛てのリクエストを発生させないよう、HTTPSかつ既知の画像ホストに限定する。許可ホストは `i.ytimg.com` / `ytimg.com` / `ggpht.com` / `googleusercontent.com` と、同梱ダミーデータ用の `placehold.co`。サブドメインは境界付きで許可し、任意の外部ホスト、HTTP、ユーザー情報付きURL、非標準ポートは拒否する。
