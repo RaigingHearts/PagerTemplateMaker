@@ -69,3 +69,39 @@ def test_rejects_obfuscated_or_unsafe_link_schemes():
     assert 'href="https://example.com/path"' in html
     assert 'href="/relative/path"' in html
     assert 'href="mailto:user@example.com"' in html
+
+
+def test_image_urls_are_limited_to_trusted_https_hosts():
+    context = {
+        "video": {"snippet": {
+            "channelThumbnailUrl": "https://yt3.ggpht.com/channel.png",
+            "thumbnails": {
+                "high": {"url": "https://i.ytimg.com/vi/example/hqdefault.jpg"},
+                "dummy": {"url": "https://placehold.co/40x40/avatar.png"},
+                "untrusted": {"url": "https://example.com/image.png"},
+                "localhost": {"url": "http://localhost/avatar.png"},
+                "loopback": {"url": "http://127.0.0.1:8080/image.png"},
+                "private": {"url": "https://192.168.1.20/image.png"},
+                "link_local": {"url": "https://169.254.169.254/latest/meta-data"},
+                "ipv6_loopback": {"url": "https://[::1]/image.png"},
+                "nonstandard_port": {"url": "https://i.ytimg.com:8443/image.png"},
+            },
+        }},
+        "comments": [{
+            "authorProfileImageUrl": "https://lh3.googleusercontent.com/avatar.png",
+            "replies": [],
+        }],
+    }
+
+    result = sanitize_preview_context(context)
+    snippet = result["video"]["snippet"]
+    thumbnails = snippet["thumbnails"]
+    assert snippet["channelThumbnailUrl"] == "https://yt3.ggpht.com/channel.png"
+    assert thumbnails["high"]["url"] == "https://i.ytimg.com/vi/example/hqdefault.jpg"
+    assert thumbnails["dummy"]["url"] == "https://placehold.co/40x40/avatar.png"
+    for name in ("untrusted", "localhost", "loopback", "private", "link_local",
+                 "ipv6_loopback", "nonstandard_port"):
+        assert thumbnails[name]["url"] == ""
+    assert result["comments"][0]["authorProfileImageUrl"] == (
+        "https://lh3.googleusercontent.com/avatar.png"
+    )
