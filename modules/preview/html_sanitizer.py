@@ -1,8 +1,9 @@
 """Sanitize externally supplied comment HTML before trusted preview rendering."""
 
+from urllib.parse import urlsplit
+
 import bleach
 from markupsafe import Markup, escape
-from urllib.parse import urlsplit
 
 
 ALLOWED_TAGS = {
@@ -32,13 +33,14 @@ def _safe_image_url(value):
     """Allow only absolute HTTP(S) URLs in image sources from RAW data."""
     if not isinstance(value, str):
         return value
+    normalized = value.strip()
     try:
-        parsed = urlsplit(value.strip())
+        parsed = urlsplit(normalized)
     except ValueError:
         return ""
     if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
         return ""
-    return value
+    return normalized
 
 
 def sanitize_preview_context(context):
@@ -50,9 +52,12 @@ def sanitize_preview_context(context):
     if isinstance(snippet, dict):
         description = snippet.get("description")
         if isinstance(description, str):
-            snippet["description"] = Markup(escape(description).replace("\n", Markup("<br>")))
+            escaped_description = escape(description).replace("\n", Markup("<br>"))
+            snippet["description"] = Markup(escaped_description)
         if "channelThumbnailUrl" in snippet:
-            snippet["channelThumbnailUrl"] = _safe_image_url(snippet["channelThumbnailUrl"])
+            snippet["channelThumbnailUrl"] = _safe_image_url(
+                snippet["channelThumbnailUrl"]
+            )
         thumbnails = snippet.get("thumbnails")
         if isinstance(thumbnails, dict):
             for thumbnail in thumbnails.values():
@@ -67,7 +72,9 @@ def sanitize_preview_context(context):
         if "textDisplay" in comment:
             comment["textDisplay"] = _safe_comment_html(comment["textDisplay"])
         if "authorProfileImageUrl" in comment:
-            comment["authorProfileImageUrl"] = _safe_image_url(comment["authorProfileImageUrl"])
+            comment["authorProfileImageUrl"] = _safe_image_url(
+                comment["authorProfileImageUrl"]
+            )
         replies = comment.get("replies")
         if not isinstance(replies, list):
             continue
@@ -76,5 +83,7 @@ def sanitize_preview_context(context):
                 if "textDisplay" in reply:
                     reply["textDisplay"] = _safe_comment_html(reply["textDisplay"])
                 if "authorProfileImageUrl" in reply:
-                    reply["authorProfileImageUrl"] = _safe_image_url(reply["authorProfileImageUrl"])
+                    reply["authorProfileImageUrl"] = _safe_image_url(
+                        reply["authorProfileImageUrl"]
+                    )
     return context
