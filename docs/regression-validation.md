@@ -4,9 +4,38 @@
 
 この文書は PagerTemplateMaker の主要機能について、自動テストで確認できる範囲と、実環境での手動確認が必要な範囲を分離して記録する。
 
+## 2026-12-06 最新HEADのWindows 7回帰検証結果（PTM-21-12）
+
+| 項目 | 結果 |
+|---|---|
+| 対象コミット | `4bb925dbf883e46937703f40bb4a5486a65080f1` |
+| 実行環境 | Windows 7 / Python 3.8.10 / pytest 8.3.5 / PyQt5 5.15.11 / Qt 5.15.2 |
+| コマンド | `python -m pytest` |
+| 結果 | **190 passed, 1 skipped in 13.49s** |
+| Skip | `tests/test_webengine_render_smoke.py::test_real_webengine_renders_html_css_japanese_and_relative_static_asset` |
+| 実行者 | 開発者によるローカル実行（ユーザー提供ログ） |
+
+この結果は、Windows 7実機で最新HEAD `4bb925dbf883e46937703f40bb4a5486a65080f1` に対して実行された全テスト結果である。SkipはWindows 7上のQtWebEngine初期化不安定によるものであり、Windows 7実機でのQtWebEngine実描画成功を意味しない。
+
+- ユーザー提供のGit状態では、ローカルHEADと `origin/feature/issue-9-regression-validation` がともに `4bb925d` で一致し、作業ツリーはclean。
+- 同一HEADに対するGitHub Actions Push Run #47651380874 と Pull Request Run #47651384647 は、Windows Server 2022 / Python 3.8、Ubuntu 22.04 / Python 3.8の全ジョブ・pytestステップが成功。
+- Actions Push: https://github.com/RaigingHearts/PagerTemplateMaker/actions/runs/47651380874
+- Actions Pull Request: https://github.com/RaigingHearts/PagerTemplateMaker/actions/runs/47651384647
+
+**検証対象の区別：** この190 passed / 1 skipped / 13.49sは `4bb925d` に対するWindows 7ローカル実行結果である。後続の本書更新コミットは検証資料のみの変更となるため、その新しいHEAD自体のCI結果は別途確認する。Windows 7ローカルテストを後続HEADで再実行した結果とは扱わない。
+
+### PTM-21-12対応
+- 最新HEAD `4bb925d` のWindows 7ローカル全テスト結果を追加。
+- 旧HEAD `baaac57` の190 passed / 1 skipped / 24.04sは履歴として維持。
+- QtWebEngineスモークテストのSkip理由と、Windows 7実描画が未確認である制約を維持。
+- アプリケーションコード・テストコードの変更は行っていない。
+
+---
+
+
 Issue #9 の検証では、テスト件数だけでなく、GUI実操作・テンプレート受け渡し・対象OS上の動作を別々に判定する。未実施の項目を「確認済み」と扱わない。
 
-## 2026-12-06 最新HEADの回帰検証結果（独立レビュー後）
+## 2026-12-06 旧HEADのWindows 7回帰検証結果（baaac57・履歴）
 
 | 項目 | 結果 |
 |---|---|
@@ -17,7 +46,7 @@ Issue #9 の検証では、テスト件数だけでなく、GUI実操作・テ�
 | Skip | `tests/test_webengine_render_smoke.py::test_real_webengine_renders_html_css_japanese_and_relative_static_asset` |
 | 実行者 | 開発者によるローカル実行（ユーザー提供ログ） |
 
-この結果はWindows 7実機でHEAD `baaac57cb69ef6a308294be27ec615ff5cf36a08` に対して実行された最新の全テスト結果である。SkipはWindows 7上のQtWebEngine初期化不安定によるもので、Windows 7実機でのQtWebEngine実描画成功を意味しない。
+この結果はWindows 7実機でHEAD `baaac57cb69ef6a308294be27ec615ff5cf36a08` に対して実行された過去の全テスト結果であり、後続HEAD `4bb925d` の実行結果は本書冒頭のPTM-21-12記録を参照する。SkipはWindows 7上のQtWebEngine初期化不安定によるもので、Windows 7実機でのQtWebEngine実描画成功を意味しない。
 
 - GitHub Actions Push Run #197（HEAD `baaac57`）: Windows Server 2022 / Python 3.8、Ubuntu 22.04 / Python 3.8の全ジョブ成功。
 - GitHub Actions Pull Request Run #198（HEAD `baaac57`）: Windows Server 2022 / Python 3.8、Ubuntu 22.04 / Python 3.8の全ジョブ成功。
@@ -98,7 +127,6 @@ Issue #9 の検証では、テスト件数だけでなく、GUI実操作・テ�
 `requirements.txt` の `bleach==6.1.0` はPython 3.8との互換性を維持するための暫定固定である。Bleachは保守終了しており、同バージョンに今後のセキュリティ修正が提供されることを期待できない。現在の許可タグ・属性・URL検査をもってライブラリ自体の保守リスクが解消したとは扱わない。Python実行環境を更新できる段階で、保守されるサニタイザーへの置換と関連回帰テストの再評価を行う。
 
 ## 自動テスト
-
 ### 以前の回帰検証結果（2026-12-05 / 179件）
 
 | 項目 | 結果 |
@@ -197,8 +225,7 @@ Issue #9 の検証補完として、既存のロギング基盤を利用し、�
 追加・修正した自動テストにより、GUI操作ログと実データ診断ログの出力制御・処理段階・識別情報の非出力を検証した。修正前のテストでは親コメントIDを含むログが検出され、IDを除去した後の当時の全172件テストで合格した。
 
 **ログで確認できる範囲の限界：**
-- プレビューの「描画要求送信」ログは、WebEngine上での実際の描画完了や画面表示を証明しない。
-- 処理成功ログは、画面上の見た目、ダイアログの操作性、Pager側でのテンプレート選択・生成結果を証明しない。
+- プレビューの「描画要求送信」ログは、WebEngine上での実際の描画完了や画面表示を証明しない。- 処理成功ログは、画面上の見た目、ダイアログの操作性、Pager側でのテンプレート選択・生成結果を証明しない。
 - 実データ診断ログは内部処理の追跡を補助するものであり、データ内容の正しさをログだけで保証するものではない。
 
 したがって、設定関連ログのプライバシー改善を含む179件の自動テストは完了したが、GUIチェックリスト12項目とPager受け渡し7項目の判定は、実操作・ファイル実体・Pager側の確認証拠が得られるまで「未実施」のままとする。
@@ -297,7 +324,6 @@ Makerの実ファイル保存（チェック #7/#8）と同じテンプレート
 各チェックリストの「ログ検証」「ファイル・状態検証」「GUI確認」欄は、実施時に利用する証拠の種類を示す。これらの欄は検証計画であり、現時点で実施済みを意味しない。判定欄は、実際に証拠を採取して確認した後にのみ更新する。
 
 ### 共通ログ項目
-
 - 処理IDと操作名：一連の操作を追跡できる識別子と、設定読込・プレビュー・切替・保存などの操作名。
 - 開始・終了・所要時間：処理の開始、終了、成否、経過時間。
 - 入力情報：入力元、対象ファイル数、データ件数など、処理内容を特定するための最小限の情報。
@@ -397,8 +423,7 @@ default_commentspager_template/
 
 受領したMaker画面証拠と操作結果に基づく更新：
 
-| 確認項目 | 判定 | 根拠・範囲 |
-|---|---|---|
+| 確認項目 | 判定 | 根拠・範囲 ||---|---|---|
 | GUI #3 通常プレビュー・HTML/CSS編集反映 | **確認済み** | 新デザインのHTML/CSSをMakerのコード編集UIへ反映し、通常プレビューに動画情報・コメント・返信を表示した画面を確認。 |
 | GUI #4 表示項目トグル | **確認済み** | 表示項目のOFF/ON操作に伴うプレビューの表示変化を受領画面で確認。 |
 | GUI #7 テンプレートセット保存 | **確認済み** | 新デザインを `既定テンプレート_commentspager_template` として保存し、Pagerへの受け渡し元に使用。 |
