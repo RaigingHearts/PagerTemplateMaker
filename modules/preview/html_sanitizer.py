@@ -87,7 +87,7 @@ def sanitize_preview_context(context):
     if isinstance(snippet, dict):
         description = snippet.get("description")
         if isinstance(description, str):
-            escaped_description = escape(description).replace("\\n", Markup("<br>"))
+            escaped_description = escape(description).replace("\n", Markup("<br>"))
             snippet["description"] = Markup(escaped_description)
         if "channelThumbnailUrl" in snippet:
             snippet["channelThumbnailUrl"] = _safe_image_url(
