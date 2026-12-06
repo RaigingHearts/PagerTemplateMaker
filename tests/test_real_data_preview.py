@@ -178,6 +178,16 @@ def test_rejects_non_string_video_text_fields(tmp_path, field, value):
     with pytest.raises(ValueError, match="snippet.{}".format(field)):
         load_real_data_preview(str(folder), io())
 
+def test_rejects_missing_video_description_field(tmp_path):
+    folder = make_dataset(tmp_path)
+    path = folder / "video_info_raw_video.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    del payload["items"][0]["snippet"]["description"]
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="snippet.description"):
+        load_real_data_preview(str(folder), io())
+
 
 def test_rejects_ambiguous_input_files(tmp_path):
     folder = make_dataset(tmp_path)
