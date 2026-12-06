@@ -40,3 +40,32 @@ def test_sanitizer_leaves_non_string_values_for_jinja_autoescaping():
     context = {"comments": [{"textDisplay": {"unexpected": "value"}}]}
     result = sanitize_preview_context(context)
     assert result["comments"][0]["textDisplay"] == {"unexpected": "value"}
+
+
+def test_rejects_obfuscated_or_unsafe_link_schemes():
+    context = {
+        "comments": [{
+            "textDisplay": (
+                '<a href="javascript:alert(1)">plain scheme</a>'
+                '<a href="java&#x09;script:alert(2)">tab obfuscation</a>'
+                '<a href="java&#x0a;script:alert(3)">newline obfuscation</a>'
+                '<a href="java&#x200b;script:alert(4)">zero-width obfuscation</a>'
+                '<a href="\\\\\\\\evil.example/path">backslash URL</a>'
+                '<a href="https://example.com/path">safe absolute</a>'
+                '<a href="/relative/path">safe relative</a>'
+                '<a href="mailto:user@example.com">safe mailto</a>'
+            )
+        }]
+    }
+
+    result = sanitize_preview_context(context)
+    html = result["comments"][0]["textDisplay"]
+
+    assert 'href="javascript:' not in html
+    assert "tab obfuscation</a>" in html
+    assert "newline obfuscation</a>" in html
+    assert "zero-width obfuscation</a>" in html
+    assert "backslash URL</a>" in html
+    assert 'href="https://example.com/path"' in html
+    assert 'href="/relative/path"' in html
+    assert 'href="mailto:user@example.com"' in html
