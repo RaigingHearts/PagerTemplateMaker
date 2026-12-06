@@ -54,9 +54,10 @@ def sanitize_preview_context(context):
         if "channelThumbnailUrl" in snippet:
             snippet["channelThumbnailUrl"] = _safe_image_url(snippet["channelThumbnailUrl"])
         thumbnails = snippet.get("thumbnails")
-        high = thumbnails.get("high") if isinstance(thumbnails, dict) else None
-        if isinstance(high, dict) and "url" in high:
-            high["url"] = _safe_image_url(high["url"])
+        if isinstance(thumbnails, dict):
+            for thumbnail in thumbnails.values():
+                if isinstance(thumbnail, dict) and "url" in thumbnail:
+                    thumbnail["url"] = _safe_image_url(thumbnail["url"])
     comments = context.get("comments")
     if not isinstance(comments, list):
         return context
@@ -65,10 +66,15 @@ def sanitize_preview_context(context):
             continue
         if "textDisplay" in comment:
             comment["textDisplay"] = _safe_comment_html(comment["textDisplay"])
+        if "authorProfileImageUrl" in comment:
+            comment["authorProfileImageUrl"] = _safe_image_url(comment["authorProfileImageUrl"])
         replies = comment.get("replies")
         if not isinstance(replies, list):
             continue
         for reply in replies:
-            if isinstance(reply, dict) and "textDisplay" in reply:
-                reply["textDisplay"] = _safe_comment_html(reply["textDisplay"])
+            if isinstance(reply, dict):
+                if "textDisplay" in reply:
+                    reply["textDisplay"] = _safe_comment_html(reply["textDisplay"])
+                if "authorProfileImageUrl" in reply:
+                    reply["authorProfileImageUrl"] = _safe_image_url(reply["authorProfileImageUrl"])
     return context
