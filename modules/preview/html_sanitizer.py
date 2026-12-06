@@ -1,7 +1,8 @@
 """Sanitize externally supplied comment HTML before trusted preview rendering."""
 
 import bleach
-from markupsafe import Markup
+from markupsafe import Markup, escape
+from urllib.parse import urlsplit
 
 
 ALLOWED_TAGS = {
@@ -27,10 +28,33 @@ def _safe_comment_html(value):
     return Markup(cleaned)
 
 
+def _safe_image_url(value):
+    """Allow only absolute HTTP(S) URLs in image sources from RAW data."""
+    if not isinstance(value, str):
+        return value
+    try:
+        scheme = urlsplit(value.strip()).scheme.lower()
+    except ValueError:
+        return ""
+    return value if scheme in ("http", "https") else ""
+
+
 def sanitize_preview_context(context):
-    """Mark only sanitized comment/reply text as safe for Jinja autoescaping."""
+    """Sanitize external display fields before marking limited HTML as safe."""
     if not isinstance(context, dict):
         return context
+    video = context.get("video")
+    snippet = video.get("snippet") if isinstance(video, dict) else None
+    if isinstance(snippet, dict):
+        description = snippet.get("description")
+        if isinstance(description, str):
+            snippet["description"] = Markup(escape(description).replace("\n", Markup("<br>")))
+        if "channelThumbnailUrl" in snippet:
+            snippet["channelThumbnailUrl"] = _safe_image_url(snippet["channelThumbnailUrl"])
+        thumbnails = snippet.get("thumbnails")
+        high = thumbnails.get("high") if isinstance(thumbnails, dict) else None
+        if isinstance(high, dict) and "url" in high:
+            high["url"] = _safe_image_url(high["url"])
     comments = context.get("comments")
     if not isinstance(comments, list):
         return context
