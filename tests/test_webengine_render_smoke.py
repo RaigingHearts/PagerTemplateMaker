@@ -1,15 +1,13 @@
-"""Hosted-runner smoke test for actual Qt WebEngine rendering."""
-
-from pathlib import Path
+"""Hosted-runner smoke test for actual Qt WebEngine page rendering."""
 
 from PyQt5.QtCore import QUrl
-from PyQt5.QtWebEngineWidgets import QWebEngineView
+from PyQt5.QtWebEngineWidgets import QWebEnginePage
 
 
 def test_real_webengine_renders_html_css_japanese_and_relative_static_asset(
     qtbot, tmp_path
 ):
-    """Exercise Chromium rather than the FakeWebView used by GUI unit tests."""
+    """Exercise Chromium DOM/style/resource loading without a visible widget."""
     static_dir = tmp_path / "static"
     css_dir = static_dir / "css"
     image_dir = static_dir / "images"
@@ -26,7 +24,7 @@ def test_real_webengine_renders_html_css_japanese_and_relative_static_asset(
         '<rect width="12" height="9" fill="#123456"/></svg>',
         encoding="utf-8",
     )
-    html_file = Path(tmp_path) / "index.html"
+    html_file = tmp_path / "index.html"
     html_file.write_text(
         '<!doctype html><html><head><meta charset="utf-8">'
         '<link rel="stylesheet" href="static/css/style.css">'
@@ -36,13 +34,9 @@ def test_real_webengine_renders_html_css_japanese_and_relative_static_asset(
         encoding="utf-8",
     )
 
-    view = QWebEngineView()
-    qtbot.addWidget(view)
-    view.resize(640, 480)
-    view.show()
-
-    with qtbot.waitSignal(view.loadFinished, timeout=30000) as blocker:
-        view.setUrl(QUrl.fromLocalFile(str(html_file)))
+    page = QWebEnginePage()
+    with qtbot.waitSignal(page.loadFinished, timeout=30000) as blocker:
+        page.load(QUrl.fromLocalFile(str(html_file)))
     assert blocker.args == [True]
 
     results = []
@@ -60,7 +54,7 @@ def test_real_webengine_renders_html_css_japanese_and_relative_static_asset(
           };
         })()
     """
-    view.page().runJavaScript(script, results.append)
+    page.runJavaScript(script, results.append)
     qtbot.waitUntil(lambda: bool(results), timeout=10000)
 
     rendered = results[0]
