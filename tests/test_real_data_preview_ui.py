@@ -230,7 +230,7 @@ def test_refresh_clears_preview_when_loaded_dataset_was_removed(
     assert window.last_successful_real_data_path == str(dataset_a)
     assert not window.dev_case_group.isEnabled()
     qtbot.waitUntil(
-        lambda: "Real Data Video" in window.web_view.last_html, timeout=2000
+        lambda: "Real Data Video" in getattr(window.web_view, "last_html", ""), timeout=2000
     )
 
     import shutil
@@ -243,6 +243,6 @@ def test_refresh_clears_preview_when_loaded_dataset_was_removed(
     assert window.dev_case_group.isEnabled()
     assert window._get_preview_data()["video"]["id"] != "video-a"
     qtbot.waitUntil(
-        lambda: "【Python開発日記】" in window.web_view.last_html, timeout=2000
+        lambda: "【Python開発日記】" in getattr(window.web_view, "last_html", ""), timeout=2000
     )
-    assert "Real Data Video" not in window.web_view.last_html
+    assert "Real Data Video" not in getattr(window.web_view, "last_html", "")
