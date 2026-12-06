@@ -14,7 +14,7 @@ def write_dataset(root, name="youtube_data_video_2026-01-01", video_id="video", 
     folder.mkdir(parents=True)
     payloads = {
         "video_info_raw_{}.json".format(video_id): {"items": [{"id": video_id, "snippet": {
-            "channelId": channel_id, "title": "Real Data Video", "description": "Description"}}]},
+            "channelId": channel_id, "title": "Real Data Video", "description": "Description",\n            "thumbnails": {"high": {"url": "https://i.ytimg.com/vi/{}/hqdefault.jpg".format(video_id)}}}}]},
         "channel_info_raw_{}.json".format(channel_id): {"items": [{"id": channel_id, "snippet": {
             "title": "Real Channel", "thumbnails": {}}}]},
         "comments_raw_{}.json".format(video_id): [{"items": [{"id": "thread", "snippet": {
