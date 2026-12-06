@@ -159,7 +159,7 @@ def test_real_data_preview_escapes_fields_and_sanitizes_comment_html(
     assert '&lt;img src=x onerror=&#34;alert(1)&#34;&gt;title' in rendered
     assert '&lt;script&gt;alert(2)&lt;/script&gt;description' in rendered
     assert "<script>" not in rendered
-    assert "onerror=" not in rendered
+    assert '<img src=x onerror=' not in rendered
     assert 'href="javascript:' not in rendered
     assert "<b>bold</b>" in rendered
     assert 'href="https://example.com"' in rendered
