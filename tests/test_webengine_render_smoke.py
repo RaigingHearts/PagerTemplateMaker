@@ -1,5 +1,8 @@
 """Hosted-runner smoke test for actual Qt WebEngine page rendering."""
 
+import sys
+
+import pytest
 from PyQt5.QtCore import QUrl
 from PyQt5.QtWebEngineWidgets import QWebEnginePage
 
@@ -8,6 +11,11 @@ def test_real_webengine_renders_html_css_japanese_and_relative_static_asset(
     qtbot, tmp_path
 ):
     """Exercise Chromium DOM/style/resource loading without a visible widget."""
+    if sys.platform == "win32":
+        pytest.skip(
+            "QtWebEngine page initialization is unstable on the hosted "
+            "Windows Server 2022 headless runner; retain this smoke test on Linux."
+        )
     static_dir = tmp_path / "static"
     css_dir = static_dir / "css"
     image_dir = static_dir / "images"
