@@ -53,13 +53,21 @@ def build_preview_context(video_data, comments_raw_data, channel_data,
     if not isinstance(channel_data, dict) or not isinstance(channel_data.get("items"), list) or not channel_data["items"]:
         raise ValueError("Preview channel data has an invalid structure: {}".format(channel_path))
     video_item = video_data["items"][0]
+    if not isinstance(video_item, dict):
+        raise ValueError("Preview video item is invalid: {}".format(video_path))
     video_snippet = video_item.get("snippet")
     channel_item = channel_data["items"][0]
+    if not isinstance(channel_item, dict):
+        raise ValueError("Preview channel item is invalid: {}".format(channel_path))
     channel_snippet = channel_item.get("snippet")
     if not isinstance(video_snippet, dict):
         raise ValueError("Preview video snippet is missing: {}".format(video_path))
     if not isinstance(channel_snippet, dict):
         raise ValueError("Preview channel snippet is missing: {}".format(channel_path))
+    if "title" in video_snippet and not isinstance(video_snippet["title"], str):
+        raise ValueError("Preview video title must be a string: {}".format(video_path))
+    if "description" in video_snippet and not isinstance(video_snippet["description"], str):
+        raise ValueError("Preview video description must be a string: {}".format(video_path))
     video_id = video_item.get("id")
     channel_id = channel_item.get("id")
     if not video_id or not channel_id:
