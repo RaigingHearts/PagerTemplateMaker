@@ -141,6 +141,7 @@ def test_real_data_preview_escapes_fields_and_sanitizes_comment_html(
     channel_data["items"][0]["snippet"]["thumbnails"] = {"high": {"url": "javascript:alert(6)"}}
     channel_path.write_text(json.dumps(channel_data), encoding="utf-8")
     snippet = comments_data[0]["items"][0]["snippet"]["topLevelComment"]["snippet"]
+    snippet["authorProfileImageUrl"] = "file:///private/avatar.png"
     snippet["textDisplay"] = (
         '<script>alert(3)</script><b>bold</b>'
         '<img src=x onerror="alert(4)">'
@@ -159,6 +160,7 @@ def test_real_data_preview_escapes_fields_and_sanitizes_comment_html(
         "<p>{{ comments[0].textDisplay }}</p>"
         "<img src=\"{{ video.snippet.thumbnails.high.url }}\">"
         "<img src=\"{{ video.snippet.channelThumbnailUrl }}\">"
+        "<img src=\"{{ comments[0].authorProfileImageUrl }}\">"
     )
     window._do_update_preview()
 
