@@ -13,6 +13,9 @@ ALLOWED_TAGS = {
 }
 ALLOWED_ATTRIBUTES = {"a": ["href", "title"]}
 ALLOWED_PROTOCOLS = {"http", "https", "mailto"}
+ALLOWED_IMAGE_HOSTS = (
+    "i.ytimg.com", "ytimg.com", "ggpht.com", "googleusercontent.com", "placehold.co",
+)
 
 
 def _safe_link_attribute(tag, name, value):
@@ -65,15 +68,27 @@ def _safe_comment_html(value):
 
 
 def _safe_image_url(value):
-    """Allow only absolute HTTP(S) URLs in image sources from RAW data."""
+    """Allow HTTPS images only from known YouTube/dummy-data image hosts."""
     if not isinstance(value, str):
         return value
     normalized = value.strip()
     try:
         parsed = urlsplit(normalized)
+        hostname = parsed.hostname
+        port = parsed.port
     except ValueError:
         return ""
-    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+    if parsed.scheme.lower() != "https" or not hostname or not parsed.netloc:
+        return ""
+    if parsed.username is not None or parsed.password is not None:
+        return ""
+    if port not in (None, 443):
+        return ""
+    hostname = hostname.rstrip(".").lower()
+    if not any(
+        hostname == allowed or hostname.endswith("." + allowed)
+        for allowed in ALLOWED_IMAGE_HOSTS
+    ):
         return ""
     return normalized
 
