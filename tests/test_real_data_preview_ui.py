@@ -207,3 +207,35 @@ def test_failed_real_data_load_restores_last_successful_selection(
     assert window.real_data_selector.currentData() == str(dataset_a)
     assert window.last_successful_real_data_path == str(dataset_a)
     assert window.real_data_preview_data["video"]["id"] == "video-a"
+
+def test_refresh_clears_preview_when_loaded_dataset_was_removed(
+    qtbot, monkeypatch, tmp_path
+):
+    window = make_window(qtbot, monkeypatch)
+    root = tmp_path / "real-data"
+    root.mkdir()
+    dataset_a = write_dataset(
+        root, name="dataset-a", video_id="video-a", channel_id="channel-a"
+    )
+    write_dataset(
+        root, name="dataset-b", video_id="video-b", channel_id="channel-b"
+    )
+    window.real_data_root = str(root)
+    window.refresh_real_data_sets()
+    window.real_data_selector.setCurrentIndex(
+        window.real_data_selector.findData(str(dataset_a))
+    )
+    window.load_real_data_button.click()
+    assert window.real_data_preview_data["video"]["id"] == "video-a"
+    assert window.last_successful_real_data_path == str(dataset_a)
+    assert not window.dev_case_group.isEnabled()
+
+    import shutil
+    shutil.rmtree(str(dataset_a))
+    window.refresh_real_data_button.click()
+
+    assert window.real_data_selector.currentData() is None
+    assert window.real_data_preview_data is None
+    assert window.last_successful_real_data_path is None
+    assert window.dev_case_group.isEnabled()
+    assert window._get_preview_data()["video"]["id"] != "video-a"
