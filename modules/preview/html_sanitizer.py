@@ -1,5 +1,6 @@
 """Sanitize externally supplied comment HTML before trusted preview rendering."""
 
+import unicodedata
 from urllib.parse import urlsplit
 
 import bleach
@@ -14,6 +15,40 @@ ALLOWED_ATTRIBUTES = {"a": ["href", "title"]}
 ALLOWED_PROTOCOLS = {"http", "https", "mailto"}
 
 
+def _safe_link_attribute(tag, name, value):
+    """Allow only safe anchor attributes and reject obfuscated URL schemes."""
+    if tag != "a" or name not in ALLOWED_ATTRIBUTES["a"]:
+        return False
+    if name != "href":
+        return True
+    if not isinstance(value, str) or not value:
+        return False
+
+    # Browsers may ignore or normalize control/format characters while parsing
+    # URLs. Reject them before urlsplit so an obfuscated scheme cannot pass.
+    if any(
+        character.isspace()
+        or unicodedata.category(character) in ("Cc", "Cf", "Cs")
+        for character in value
+    ):
+        return False
+    if "\\\\" in value:
+        return False
+
+    try:
+        parsed = urlsplit(value)
+    except ValueError:
+        return False
+
+    # A colon before the first path/query/fragment separator denotes a scheme.
+    # Relative links remain allowed; explicit schemes must be allow-listed.
+    if parsed.scheme and parsed.scheme.lower() not in ALLOWED_PROTOCOLS:
+        return False
+    if parsed.scheme.lower() in ("http", "https") and not parsed.netloc:
+        return False
+    return True
+
+
 def _safe_comment_html(value):
     """Return allow-listed comment markup; all other HTML is stripped/escaped."""
     if not isinstance(value, str):
@@ -21,7 +56,7 @@ def _safe_comment_html(value):
     cleaned = bleach.clean(
         value,
         tags=ALLOWED_TAGS,
-        attributes=ALLOWED_ATTRIBUTES,
+        attributes=_safe_link_attribute,
         protocols=ALLOWED_PROTOCOLS,
         strip=True,
         strip_comments=True,
@@ -52,7 +87,7 @@ def sanitize_preview_context(context):
     if isinstance(snippet, dict):
         description = snippet.get("description")
         if isinstance(description, str):
-            escaped_description = escape(description).replace("\n", Markup("<br>"))
+            escaped_description = escape(description).replace("\\n", Markup("<br>"))
             snippet["description"] = Markup(escaped_description)
         if "channelThumbnailUrl" in snippet:
             snippet["channelThumbnailUrl"] = _safe_image_url(
