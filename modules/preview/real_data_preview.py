@@ -154,6 +154,12 @@ def load_real_data_preview(dataset_dir, file_io, diagnostic=False):
     _require(isinstance(channel_id, str) and bool(channel_id), "チャンネルRAWのitems[0].idがありません")
     _require(video_item["snippet"].get("channelId") == channel_id,
              "動画RAWとチャンネルRAWのchannelIdが一致しません")
+    video_snippet = video_item["snippet"]
+    _require(isinstance(video_snippet.get("title"), str)
+             and bool(video_snippet["title"].strip()),
+             "動画RAWのitems[0].snippet.titleが空か文字列ではありません")
+    _require(isinstance(video_snippet.get("description"), str),
+             "動画RAWのitems[0].snippet.descriptionが文字列ではありません")
     for kind, expected in (("video", video_id), ("channel", channel_id),
                            ("comments", video_id), ("replies", video_id)):
         filename = os.path.basename(paths[kind])
