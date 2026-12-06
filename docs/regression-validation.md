@@ -6,7 +6,38 @@
 
 Issue #9 の検証では、テスト件数だけでなく、GUI実操作・テンプレート受け渡し・対象OS上の動作を別々に判定する。未実施の項目を「確認済み」と扱わない。
 
-## 2026-12-06 PR #21レビュー対応後の回帰検証結果
+## 2026-12-06 最新HEADの回帰検証結果（独立レビュー後）
+
+| 項目 | 結果 |
+|---|---|
+| 対象コミット | `baaac57cb69ef6a308294be27ec615ff5cf36a08` |
+| 実行環境 | Windows 7 / Python 3.8.10 / pytest 8.3.5 / PyQt5 5.15.11 / Qt 5.15.2 |
+| コマンド | `python -m pytest` |
+| 結果 | **190 passed, 1 skipped in 24.04s** |
+| Skip | `tests/test_webengine_render_smoke.py::test_real_webengine_renders_html_css_japanese_and_relative_static_asset` |
+| 実行者 | 開発者によるローカル実行（ユーザー提供ログ） |
+
+この結果はWindows 7実機でHEAD `baaac57cb69ef6a308294be27ec615ff5cf36a08` に対して実行された最新の全テスト結果である。SkipはWindows 7上のQtWebEngine初期化不安定によるもので、Windows 7実機でのQtWebEngine実描画成功を意味しない。
+
+- GitHub Actions Push Run #197（HEAD `baaac57`）: Windows Server 2022 / Python 3.8、Ubuntu 22.04 / Python 3.8の全ジョブ成功。
+- GitHub Actions Pull Request Run #198（HEAD `baaac57`）: Windows Server 2022 / Python 3.8、Ubuntu 22.04 / Python 3.8の全ジョブ成功。
+- 両Runともテスト実行ステップとJUnit結果レポートのアップロードが成功。Windows Server 2022ではQtWebEngine実描画スモークテストがSkipされ、Ubuntu側で実WebEngineテストが実行される。
+- Run #197: https://github.com/RaigingHearts/PagerTemplateMaker/actions/runs/47647776363
+- Run #198: https://github.com/RaigingHearts/PagerTemplateMaker/actions/runs/47647772099
+
+**検証対象の区別：** 上記の190 passed / 1 skippedおよびActions #197/#198は、すべて `baaac57cb69ef6a308294be27ec615ff5cf36a08` に対する結果である。本節を追加する後続コミットは検証資料のみの変更であり、その新しいHEAD自体のCI結果は、この記録の作成時点では未確認。後続コミットのActions結果は別途確認し、Windows 7ローカル全テストを実施済みであるかのように扱わない。
+
+### 独立レビュー後の残存事項
+
+- PTM-21-01〜04、PTM-21-07〜09は、最新HEADで解消確認済み。
+- PTM-21-05: `bleach==6.1.0` はPython 3.8互換の暫定依存。保守終了リスクを残す技術的負債として管理し、Pythonランタイム更新時に保守されるサニタイザーへの置換と回帰テストの再評価を行う。
+- PTM-21-11（Info）: 画像URL検査は最初に指定された許可ホストを検査するが、許可ホストからのHTTPリダイレクト先までは `_safe_image_url()` 単体では検査しない。許可ホストが内部ネットワークへ転送できる具体的な経路は確認されていないため、現時点では実脆弱性と断定せず、追加防御上の留意事項として記録する。将来、厳密な通信先制限が必要になった場合は、QtWebEngineのリクエストインターセプター等でリダイレクト後を含む要求先を検査する。
+- Windows 7実機でのQtWebEngine実描画は未確認。GUI #8のMaker単独再読込画面証拠にも限定がある。いずれも今回の個人利用開始を直ちに止める条件とはせず、既存の留保を維持する。
+
+---
+
+
+## 2026-12-06 PR #21レビュー対応時点の回帰検証記録（c9ea665）
 
 | 項目 | 結果 |
 |---|---|
@@ -23,7 +54,7 @@ Issue #9 の検証では、テスト件数だけでなく、GUI実操作・テ�
 - GitHub Actions Pull Request Run #173: Windows Server 2022 / Python 3.8、Ubuntu 22.04 / Python 3.8 とも成功。
 - CI成功はWindows 7上のQtWebEngine実描画確認を代替しない。
 
-### 追加レビュー対応後の検証状況
+### PTM-21-07〜09対応履歴（最新HEADより前の記録）
 
 上記 `c9ea665` の検証後、PTM-21-07〜09の対応として画像ホスト制限、描画出力アサーション、GUI/Pager手動確認一覧の整合を追加した。
 
@@ -32,7 +63,7 @@ Issue #9 の検証では、テスト件数だけでなく、GUI実操作・テ�
 - その後の一時的なテストfixture括弧の過剰修正により、HEAD `5de211f` および `31ee0b5` のActions #189〜#192は失敗した。余分な括弧を除去し、fixtureを成功済みの `84df1f` と同じ内容へ戻した。
 - HEAD `8f35355b071f8eab82d7b289f3998e2e67b46873` に対するActions Push #193 / Pull Request #194は、Windows Server 2022 / Python 3.8とUbuntu 22.04 / Python 3.8の全ジョブが成功した。
 - その後の検証資料更新を含むHEAD `b173cd63eaf771a55fbd4c37a600178bc0d37677` に対するActions Push #195 / Pull Request #196も、両OS・Python 3.8の全ジョブが成功した。`8f35355` から `b173cd6` の差分は検証資料のみであり、アプリケーションコード・テストコードは変更していない。
-- 最新の検証資料更新後HEADに対するWindows 7ローカル全テストは未実施。`c9ea665` の `189 passed, 1 skipped` を最新HEADの結果として流用しない。Windows 7ローカル環境で改めて `python -m pytest` を実行し、結果を記録する。
+- この時点では、検証資料更新後HEADに対するWindows 7ローカル全テストは未実施だった。その後の最新HEAD `baaac57` に対する実行結果は、本書冒頭の「最新HEADの回帰検証結果」を参照する。
 ### 実データプレビュー画像URLの許可方針
 
 実データRAWに含まれる画像URLは、プレビュー内から意図しないローカル・プライベートネットワーク宛てのリクエストを発生させないよう、HTTPSかつ既知の画像ホストに限定する。許可ホストは `i.ytimg.com` / `ytimg.com` / `ggpht.com` / `googleusercontent.com` と、同梱ダミーデータ用の `placehold.co`。サブドメインは境界付きで許可し、任意の外部ホスト、HTTP、ユーザー情報付きURL、非標準ポートは拒否する。
