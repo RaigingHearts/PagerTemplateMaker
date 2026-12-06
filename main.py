@@ -364,6 +364,19 @@ class TemplateDesignerApp(QMainWindow):
             diagnostic=self.real_data_diagnostic_checkbox.isChecked(),
         )
         self.real_data_result = result
+        available_paths = {dataset["path"] for dataset in result["datasets"]}
+        loaded_path_was_removed = (
+            self.last_successful_real_data_path is not None
+            and self.last_successful_real_data_path not in available_paths
+        )
+        if loaded_path_was_removed:
+            # Do not keep displaying a dataset that no longer exists in the
+            # refreshed discovery result. Return to the normal/dev preview.
+            self.real_data_preview_data = None
+            self.last_successful_real_data_path = None
+            self.dev_case_group.setEnabled(True)
+            previous_path = None
+
         self.real_data_selector.blockSignals(True)
         self.real_data_selector.clear()
         self.real_data_selector.addItem("データセットを選択", None)
