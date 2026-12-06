@@ -66,7 +66,7 @@ Issue #9 のGUI検証を補完するため、GitHub Actions に次の仕組み�
 - JUnit XML と成果物アップロード: `45182339a509f174f234910dc4ed00421734766c`
 - JUnit出力先ディレクトリ作成: `c0ee6021620fffc3c461d28fb51f50fa5d31aae6`
 
-**検証状態：実WebEngine起動方式を調整中。** 最初のUbuntu 22.04実行では、既存テストは99%まで合格したが、`offscreen`上で可視の`QWebEngineView`を表示した時点でPythonプロセスが異常終了（exit code 134）。Windows Server 2022でも同じテストが失敗し、JUnit XMLは生成されなかった。続いてLinuxをXvfb + `xcb`へ変更したが、Qt GUI fixture初期化時点で異常終了したため、この方式は採用しない。現在は、可視ウィジェットを作らず`QWebEnginePage`のみでHTML DOM・CSS計算値・相対SVG資産を検証する方式へ変更し、既存の`offscreen`設定へ戻した（テスト修正コミット: `cb93cc917a57e71774647cf219a69013dc8333d2`、CI設定整理コミット: `35f81111326be9587336b8f3b7f123fd881b40f7`）。この最終方式のUbuntu / Windows両方の結果が揃うまで、Chromium描画のCI検証を完了扱いにしない。ホストされた Windows Server 2022 の成功は Windows 7 上のWebEngine描画互換性を保証しない。また、このスモークテストはテスト用HTML/CSS/SVGを読み込むものであり、Makerが実際に保存した任意のテンプレートセットやPager側の取り込み・生成を検証するものではない。
+**検証状態：Linuxの実WebEngineスモークテスト成功、Windows hosted runnerは対象外として明示スキップへ変更。** 可視`QWebEngineView`方式はUbuntu / Windows両方で失敗し、Xvfb + `xcb`方式もLinuxのQt GUI fixture初期化で失敗した。可視ウィジェットを使わない`QWebEnginePage`方式に変更したところ、Ubuntu 22.04 / Python 3.8 / Qt 5.15.19では全180件が成功し、JUnit XML artifactも生成された（Run #153: [Actions](https://github.com/RaigingHearts/PagerTemplateMaker/actions/runs/47604767335)、Run #154でもUbuntu job成功）。一方、Windows Server 2022では`QWebEnginePage`の初期化時にPython access violationが発生したため、ホストされたWindows runnerでは当該スモークテストを明示的にskipし、FakeWebViewを含む既存テストは継続する。Windows側のskipは実WebEngineの合格を意味しない。Linux実WebEngine検証とWindows側既存テストの結果を分けて記録する。ホストされた Windows Server 2022 の成功は Windows 7 上のWebEngine描画互換性を保証しない。また、このスモークテストはテスト用HTML/CSS/SVGを読み込むものであり、Makerが実際に保存した任意のテンプレートセットやPager側の取り込み・生成を検証するものではない。
 
 JUnit XML はテスト件数・失敗情報を機械可読で保存するためのものであり、テストの対象範囲自体を拡張するものではない。既存の FakeWebView によるGUI統合テストも引き続き実行する。
 
