@@ -16,6 +16,8 @@ from modules.templates.template_markers import apply_display_item_markers
 
 from jinja2 import (Environment, FileSystemLoader,  # Templateをインポート
                     Template)
+
+from modules.preview.html_sanitizer import sanitize_preview_context
 from PyQt5.QtCore import Qt, QTimer, QUrl
 from PyQt5.QtWebEngineWidgets import QWebEngineView
 from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QGroupBox,
@@ -267,6 +269,7 @@ class TemplateDesignerApp(QMainWindow):
         self.real_data_root = os.path.join(self.dev_case_root, "real-data")
         self.real_data_result = {"datasets": [], "errors": []}
         self.real_data_preview_data = None
+        self.last_successful_real_data_path = None
 
         # 開発用ケースと実データセットは別々に検出する。
         self.refresh_dev_cases()
@@ -309,7 +312,7 @@ class TemplateDesignerApp(QMainWindow):
         comments_raw_data = self.load_json_data(comments_path)
         channel_data = self.load_json_data(channel_path)
 
-        return build_preview_context(
+        return sanitize_preview_context(build_preview_context(
             video_data,
             comments_raw_data,
             channel_data,
@@ -318,7 +321,7 @@ class TemplateDesignerApp(QMainWindow):
                 'comments': comments_path,
                 'channel': channel_path,
             },
-        )
+        ))
 
     def refresh_dev_cases(self):
         """再検出して有効ケースだけを選択肢へ反映する。"""
@@ -401,8 +404,15 @@ class TemplateDesignerApp(QMainWindow):
                 "[REAL-DATA] event=load_failed reason=io_or_validation_error"
             )
             QMessageBox.warning(self, "実データ読み込みエラー", str(error))
+            previous_index = self.real_data_selector.findData(
+                self.last_successful_real_data_path
+            )
+            self.real_data_selector.setCurrentIndex(
+                previous_index if previous_index >= 0 else 0
+            )
             return
         self.real_data_preview_data = context
+        self.last_successful_real_data_path = dataset_path
         logmessages.info(
             "[REAL-DATA] event=load_complete comments={}".format(
                 len(context.get("comments", []))
@@ -414,6 +424,7 @@ class TemplateDesignerApp(QMainWindow):
     def end_real_data_preview(self):
         """実データプレビューを終了し、直前の通常/開発用プレビューへ戻す。"""
         self.real_data_preview_data = None
+        self.last_successful_real_data_path = None
         logmessages.info("[REAL-DATA] event=preview_ended")
         self.dev_case_group.setEnabled(True)
         self.update_preview()
@@ -447,7 +458,7 @@ class TemplateDesignerApp(QMainWindow):
     def _get_preview_data(self):
         """実データ、選択中開発ケース、または固定デフォルトのデータを返す。"""
         if self.real_data_preview_data is not None:
-            return copy.deepcopy(self.real_data_preview_data)
+            return sanitize_preview_context(copy.deepcopy(self.real_data_preview_data))
         case_name = self.dev_case_selector.currentData()
         if case_name is None:
             return self._get_dummy_data()
@@ -456,7 +467,7 @@ class TemplateDesignerApp(QMainWindow):
             # 再検出との競合や不整合時は通常プレビューへ安全にフォールバック。
             return self._get_dummy_data()
         # build_preview_context は一部フィールドを正規化するため、検出結果を複製して渡す。
-        return load_preview_case(copy.deepcopy(case_data))
+        return sanitize_preview_context(load_preview_case(copy.deepcopy(case_data)))
 
     def _apply_toggle_markers(self, html_string):
         """チェックボックスの状態に応じて項目別HTMLブロックを確定する。"""
@@ -487,7 +498,10 @@ class TemplateDesignerApp(QMainWindow):
         css_content = self.css_editor.toPlainText()
 
         # プレビュー用にJinja2テンプレートをダミーデータでレンダリング
-        env = Environment(loader=FileSystemLoader(os.path.dirname(os.path.abspath(__file__)))) # 現在のディレクトリをベースに
+        env = Environment(
+            loader=FileSystemLoader(os.path.dirname(os.path.abspath(__file__))),
+            autoescape=True,
+        )  # テンプレートへ渡すデータ値は既定でHTMLエスケープする
         template = env.from_string(html_content) # エディタのテキストを直接テンプレートとして扱う
 
         # static_url関数をJinja2環境に追加
