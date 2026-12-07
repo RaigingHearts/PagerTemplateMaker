@@ -132,6 +132,27 @@ def test_bundle_overwrite_confirmation_uses_injected_exists(qtbot, monkeypatch):
 
     assert target in exists_calls
 
+def test_gui_preserves_falsey_injected_settings_manager(qtbot, monkeypatch):
+    monkeypatch.setattr(main, "QWebEngineView", FakeWebView)
+
+    class FalseySettingsManager:
+        def __bool__(self):
+            return False
+
+        def load_settings(self, namespace, defaults):
+            return dict(defaults)
+
+        def save_settings(self, namespace, settings):
+            return None
+
+    manager = FalseySettingsManager()
+    window = main.TemplateDesignerApp(settings_manager_instance=manager)
+    qtbot.addWidget(window)
+    window.preview_timer.stop()
+
+    assert window.settings_manager is manager
+
+
 def test_gui_preserves_falsey_injected_file_adapter(qtbot, monkeypatch):
     monkeypatch.setattr(main, "QWebEngineView", FakeWebView)
     backend = RecordingFileBackend()
