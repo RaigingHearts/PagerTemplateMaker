@@ -157,6 +157,38 @@ def test_gui_preserves_falsey_injected_settings_manager(qtbot, monkeypatch):
     assert window.settings_manager is manager
 
 
+def test_falsey_settings_manager_protects_blocked_settings_on_close(qtbot, monkeypatch):
+    monkeypatch.setattr(main, "QWebEngineView", FakeWebView)
+
+    class FalseySettingsManager:
+        last_error = None
+        save_blocked = True
+
+        def __bool__(self):
+            return False
+
+        def load_settings(self, namespace, defaults):
+            return dict(defaults)
+
+        def save_settings(self, namespace, settings):
+            raise AssertionError("blocked settings must not be saved")
+
+    window = main.TemplateDesignerApp(settings_manager_instance=FalseySettingsManager())
+    qtbot.addWidget(window)
+    window.preview_timer.stop()
+
+    class Event:
+        accepted = False
+
+        def accept(self):
+            self.accepted = True
+
+    event = Event()
+    window.closeEvent(event)
+
+    assert event.accepted is True
+
+
 def test_gui_preserves_falsey_injected_file_adapter(qtbot, monkeypatch):
     monkeypatch.setattr(main, "QWebEngineView", FakeWebView)
     backend = RecordingFileBackend()
