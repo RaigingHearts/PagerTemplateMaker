@@ -216,6 +216,7 @@ def test_preview_renders_jinja_include_from_application_directory(
     window.html_editor.setPlainText(
         "{% include 'included-fragment.html' %}"
     )
+    window.preview_timer.stop()
 
     window._do_update_preview()
 
