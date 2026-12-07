@@ -78,14 +78,22 @@ def _rewrite_css_asset_urls(css_content, css_base_url):
 class TemplateDesignerApp(QMainWindow):
     def __init__(self, file_io=None, config_store=None, settings_manager_instance=None):
         super().__init__()
-        self.file_io = file_io or FileIOAdapter(StandardFileIOBackend())
+        self.file_io = (
+            file_io
+            if file_io is not None
+            else FileIOAdapter(StandardFileIOBackend())
+        )
         config_filepath = os.path.join(appconfig.BASE_DIRPATH, 'config.json')
         self.settings_manager = settings_manager_instance
         if config_store is None:
-            self.settings_manager = self.settings_manager or settingsmanager.SettingsManager(
+            self.settings_manager = (
+                self.settings_manager
+                if self.settings_manager is not None
+                else settingsmanager.SettingsManager(
                 self.file_io,
                 config_filepath,
-                os.path.join(appconfig.APPDATA_DIRPATH, 'settings.json'),
+                    os.path.join(appconfig.APPDATA_DIRPATH, 'settings.json'),
+                )
             )
             self.config_store = ConfigStoreAdapter(self.settings_manager)
         else:
