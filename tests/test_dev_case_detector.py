@@ -42,6 +42,26 @@ class DevCaseDetectorTests(unittest.TestCase):
         self.assertIn("list_directory", backend.calls)
         self.assertIn("read_json", backend.calls)
 
+    def test_falsey_json_loader_is_used(self):
+        class FalseyJsonLoader:
+            def __init__(self):
+                self.calls = 0
+
+            def __bool__(self):
+                return False
+
+            def __call__(self, path):
+                self.calls += 1
+                with Path(path).open("r", encoding="utf-8") as stream:
+                    return json.load(stream)
+
+        loader = FalseyJsonLoader()
+        result = detect_dev_cases(DEV, json_loader=loader)
+
+        self.assertEqual(result["errors"], [])
+        self.assertTrue(result["valid_cases"])
+        self.assertGreater(loader.calls, 0)
+
     def test_discovers_all_existing_valid_cases(self):
         result = detect_dev_cases(DEV)
         self.assertEqual(
