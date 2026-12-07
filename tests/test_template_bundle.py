@@ -75,7 +75,11 @@ class TemplateBundlePersistenceTests(unittest.TestCase):
                 stream.write("<svg/>")
             output_root = os.path.join(root, "output")
             backend = RecordingBackend()
-            adapter = FileIOAdapter(backend)
+            class FalseyFileIOAdapter(FileIOAdapter):
+                def __bool__(self):
+                    return False
+
+            adapter = FalseyFileIOAdapter(backend)
 
             save_template_bundle(
                 output_root, "Design", "<p>html</p>", "p {}",
