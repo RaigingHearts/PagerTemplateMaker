@@ -19,7 +19,11 @@ FILE_ATTRIBUTE_REPARSE_POINT = 0x400
 
 def _is_link_or_reparse_point(path, file_io=None):
     """Return True for links, junctions, reparse points, or unknown metadata."""
-    io = file_io or FileIOAdapter(StandardFileIOBackend())
+    io = (
+        file_io
+        if file_io is not None
+        else FileIOAdapter(StandardFileIOBackend())
+    )
     try:
         return io.is_link_or_reparse_point(path)
     except Exception:
@@ -174,7 +178,7 @@ def detect_dev_cases(dev_root, json_loader=None, include_data=False, file_io=Non
     """
     root = Path(dev_root)
     io = file_io or FileIOAdapter(StandardFileIOBackend())
-    loader = json_loader or io.read_json
+    loader = json_loader if json_loader is not None else io.read_json
     result = {"valid_cases": [], "invalid_cases": [], "errors": []}
     if include_data:
         result["case_data"] = {}
