@@ -643,9 +643,9 @@ class TemplateDesignerApp(QMainWindow):
             fallback_defaults = {key: True for key in self.get_settings()}
             settings = self.config_store.load_settings(fallback_defaults)
             self.set_settings(settings)
-            if not (self.settings_manager and self.settings_manager.last_error):
+            if self.settings_manager is None or not self.settings_manager.last_error:
                 logmessages.info("[SETTINGS] event=load_complete")
-            if self.settings_manager and self.settings_manager.last_error:
+            if self.settings_manager is not None and self.settings_manager.last_error:
                 if self.settings_manager.save_blocked:
                     warning_text = (
                         "設定の読み込みまたは移行に問題があったため、安全な値で起動しました。\n"
@@ -703,7 +703,7 @@ class TemplateDesignerApp(QMainWindow):
         """設定保存に失敗した場合、通常エラーでは終了方法を選択させる。"""
         # 読み込み・移行失敗時は元ファイル保護が優先。起動時に警告済みのため、
         # 壊れた/読めない元データへの保存再試行は行わず終了を許可する。
-        if self.settings_manager and self.settings_manager.save_blocked:
+        if self.settings_manager is not None and self.settings_manager.save_blocked:
             event.accept()
             return
 
