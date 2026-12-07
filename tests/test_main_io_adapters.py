@@ -132,6 +132,7 @@ def test_bundle_overwrite_confirmation_uses_injected_exists(qtbot, monkeypatch):
 
     assert target in exists_calls
 
+
 def test_gui_preserves_falsey_injected_settings_manager(qtbot, monkeypatch):
     monkeypatch.setattr(main, "QWebEngineView", FakeWebView)
 
