@@ -1,6 +1,7 @@
 """Regression checks for the template maker's bundled preview samples."""
 import ast
 import json
+import re
 from pathlib import Path
 import unittest
 
@@ -51,9 +52,18 @@ class PreviewSampleTests(unittest.TestCase):
         self.assertIn("dummy-video-info.json", method_source)
         self.assertIn("dummy-comments.json", method_source)
         self.assertIn("dummy-channel-info.json", method_source)
-        self.assertNotIn("video_info_raw_", method_source)
-        self.assertNotIn("comments_raw_", method_source)
-        self.assertNotIn("channel_info_raw_", method_source)
+        # Check filename literals, not identifiers such as comments_raw_data.
+        raw_filename_pattern = re.compile(
+            r"""(?:video_info_raw_|comments_raw_|channel_info_raw_)[^'"\s]*\.json"""
+        )
+        string_literals = [
+            node.value for node in ast.walk(method)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ]
+        self.assertFalse(
+            any(raw_filename_pattern.search(value) for value in string_literals),
+            "Normal preview must not reference developer RAW filenames.",
+        )
 
 
 if __name__ == "__main__":

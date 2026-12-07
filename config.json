@@ -1,7 +1,7 @@
 {
     "channel_icon": true,
     "video_title": true,
-    "video_description": false,
+    "video_description": true,
     "video_thumbnail": true,
     "video_meta": true,
     "comment_author": true,
