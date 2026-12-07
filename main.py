@@ -713,7 +713,7 @@ class TemplateDesignerApp(QMainWindow):
                 return
 
             # 保存処理中に保護状態へ移行した場合も、元ファイルを守って終了する。
-            if self.settings_manager and self.settings_manager.save_blocked:
+            if self.settings_manager is not None and self.settings_manager.save_blocked:
                 event.accept()
                 return
 
