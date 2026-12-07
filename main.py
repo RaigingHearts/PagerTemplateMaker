@@ -90,8 +90,8 @@ class TemplateDesignerApp(QMainWindow):
                 self.settings_manager
                 if self.settings_manager is not None
                 else settingsmanager.SettingsManager(
-                self.file_io,
-                config_filepath,
+                    self.file_io,
+                    config_filepath,
                     os.path.join(appconfig.APPDATA_DIRPATH, 'settings.json'),
                 )
             )
