@@ -135,3 +135,26 @@ The inspected current source contains replacements for the major historical resp
 - Local and remote branch-tip/worktree verification.
 
 Therefore this follow-up does not authorize deletion of the historical branch. Retain it until the remaining checks are completed and the final decision is recorded.
+
+## Follow-up verification (2026-12-07)
+
+PR #23 added and merged the two focused preview regression tests that were
+previously listed as unlocated coverage candidates:
+
+- `test_preview_renders_jinja_include_from_application_directory`
+- `test_preview_removes_footer_and_preserves_surrounding_content`
+
+Those two items in the earlier candidate list are therefore closed by the
+current test suite. This follow-up does not change the historical scope or
+limitations of the audit, and does not resolve the remaining candidates:
+
+- The historical standalone DeveloperPreviewService boundary is not present
+  in the current architecture; the current detector/GUI flow is tested, but
+  equivalence to the former service contract is not established.
+- End-to-end behavior for missing or malformed normal-preview input has not
+  been fully compared with the historical service tests.
+
+The 50-commit per-commit semantic disposition, complete historical fixture and
+assertion comparison, and local/remote branch-tip verification also remain
+separate unfinished branch-pruning checks. The historical branch must remain
+retained until those checks and an explicit pruning decision are complete.
