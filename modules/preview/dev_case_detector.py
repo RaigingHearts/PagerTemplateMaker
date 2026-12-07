@@ -177,7 +177,11 @@ def detect_dev_cases(dev_root, json_loader=None, include_data=False, file_io=Non
     json_loader remains for compatibility with existing callers and tests.
     """
     root = Path(dev_root)
-    io = file_io or FileIOAdapter(StandardFileIOBackend())
+    io = (
+        file_io
+        if file_io is not None
+        else FileIOAdapter(StandardFileIOBackend())
+    )
     loader = json_loader if json_loader is not None else io.read_json
     result = {"valid_cases": [], "invalid_cases": [], "errors": []}
     if include_data:
