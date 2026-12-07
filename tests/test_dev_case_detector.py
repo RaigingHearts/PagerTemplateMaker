@@ -16,6 +16,32 @@ REQUIRED = ("dummy-video-info.json", "dummy-channel-info.json", "dummy-comments.
 
 
 class DevCaseDetectorTests(unittest.TestCase):
+    def test_falsey_file_adapter_is_used(self):
+        class RecordingBackend(legacy_backends.StandardFileIOBackend):
+            def __init__(self):
+                self.calls = []
+
+            def list_directory(self, path):
+                self.calls.append("list_directory")
+                return super().list_directory(path)
+
+            def read_json(self, path):
+                self.calls.append("read_json")
+                return super().read_json(path)
+
+        class FalseyFileIOAdapter(dev_case_detector.FileIOAdapter):
+            def __bool__(self):
+                return False
+
+        backend = RecordingBackend()
+        adapter = FalseyFileIOAdapter(backend)
+        result = detect_dev_cases(DEV, file_io=adapter)
+
+        self.assertEqual(result["errors"], [])
+        self.assertTrue(result["valid_cases"])
+        self.assertIn("list_directory", backend.calls)
+        self.assertIn("read_json", backend.calls)
+
     def test_discovers_all_existing_valid_cases(self):
         result = detect_dev_cases(DEV)
         self.assertEqual(
