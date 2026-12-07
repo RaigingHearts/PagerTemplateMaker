@@ -81,7 +81,11 @@ def _copy_static_tree(source_static, destination_static, file_io):
 def save_template_bundle(output_root, base_name, html_content, css_content,
                          static_source=None, overwrite=False, file_io=None):
     """Persist a complete bundle through the injected transactional file API."""
-    io = file_io or FileIOAdapter(StandardFileIOBackend())
+    io = (
+        file_io
+        if file_io is not None
+        else FileIOAdapter(StandardFileIOBackend())
+    )
     bundle_name = build_bundle_name(base_name)
     if not isinstance(html_content, str) or not html_content.strip():
         raise ValueError("HTMLテンプレートが空です。")
