@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches:
+      - main
       - feature/issue-7-template-processor
       - feature/issue-8-template-bundle-save
       - feature/issue-10-dev-case-detector
