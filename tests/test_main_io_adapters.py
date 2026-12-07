@@ -137,6 +137,9 @@ def test_gui_preserves_falsey_injected_settings_manager(qtbot, monkeypatch):
     monkeypatch.setattr(main, "QWebEngineView", FakeWebView)
 
     class FalseySettingsManager:
+        last_error = None
+        save_blocked = False
+
         def __bool__(self):
             return False
 
