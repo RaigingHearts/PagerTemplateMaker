@@ -1,3 +1,37 @@
+# 2026-12-07 PR #24統合後の回帰検証・CI記録
+
+| 項目 | 結果 |
+|---|---|
+| 統合ブランチHEAD | `abe1cf08eb2235c434eb78bb142f5051d9abbfc1`（PR #24 merge commit） |
+| PR #24 | [test: prevent delayed preview timer interference](https://github.com/RaigingHearts/PagerTemplateMaker/pull/24) |
+| PR #24 head | `319c4748434da4bfea95e3dd4fd8bc63cefc3cec` |
+| Windows 7ローカル実行 | **192 passed, 1 skipped in 8.66s** |
+| ローカル実行対象 | PR #24 head `319c474`（ユーザー提供ログ） |
+| GitHub Actions | merge commit `abe1cf0` の Run #209 成功 |
+| Actions URL | https://github.com/RaigingHearts/PagerTemplateMaker/actions/runs/47776955189 |
+
+Windows 7ローカル実行は、PR #24の1行テスト修正を含むhead `319c474` に対して開発者が実行した結果である。PR #24のmerge commit `abe1cf0` 自体をWindows 7で再実行した結果ではない。ローカル実行では、PR #23で追加したJinja includeおよびfooter除去の回帰テストと、既存GUIテストを含む192件が合格した。
+
+Skipは `tests/test_webengine_render_smoke.py::test_real_webengine_renders_html_css_japanese_and_relative_static_asset`。Windows 7環境のQtWebEngine初期化不安定による既存のSkip方針に従ったものであり、Windows 7実機でのQtWebEngine実描画成功を示さない。
+
+Actions Run #209はmerge commit `abe1cf0` に対し、Ubuntu 22.04 / Python 3.8およびWindows Server 2022 / Python 3.8のジョブが成功した。これはCI環境での結果であり、Windows 7のQtWebEngine実描画を代替しない。
+
+### PR #23 / #24の追加回帰テストと修正
+
+- PR #23（merge commit `b6b2d7e`）で、アプリケーションディレクトリ配下のJinja include解決と、プレビュー時のfooter内容除去・周辺HTML保持を検証する2件のGUI回帰テストを追加した。
+- PR #24（merge commit `abe1cf0`）では、includeテストが `setPlainText()` により起動した300msの遅延プレビュータイマーを停止してから直接描画処理を呼ぶよう、テストコード1行を修正した。これにより、次のGUIテスト中にタイマーが発火し、monkeypatchされたアプリケーションパスを参照するテスト間干渉を防ぐ。
+- PR #24 head `319c474` に対するGitHub Actions Run #208も、Ubuntu 22.04 / Python 3.8およびWindows Server 2022 / Python 3.8で成功した。
+- PR #24は第三者独立レビューで指摘事項なし（Critical / High / Medium / Low いずれもなし）と報告された。レビューは対象差分と関連タイマー処理を確認したもので、全GUIタイマーの問題不存在を保証するものではない。
+
+### 現時点の検証上の留保
+
+- Windows 7では通常の自動テスト群が合格しているが、QtWebEngine実描画スモークテストはSkipされており、実描画は未確認。
+- Windows Server 2022でもQtWebEngineスモークテストはSkipとなる構成であり、実WebEngine描画のCI確認は主にUbuntu 22.04側の結果を参照する。
+- Bleach 6.1.0の暫定固定はPython 3.8互換性を維持するための技術的負債として残る。Python実行環境更新時に保守されるサニタイザーへの置換と関連回帰テストの再評価が必要。
+- この記録はPR #24統合時点のテスト・CI証跡を整理したものであり、GUIの全操作、すべての実データ、すべてのテンプレートセット、Pagerとの任意条件での連携を網羅的に保証するものではない。
+
+---
+
 # 回帰検証・手動確認記録
 
 ## 目的と適用範囲
