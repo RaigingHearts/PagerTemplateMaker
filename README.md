@@ -1,36 +1,43 @@
-# PagerTemplateMaker (移行スナップショット)
+# PagerTemplateMaker
 
-このディレクトリは、独立リポジトリ `PagerTemplateMaker` の初期化用スナップショットです。
+PagerTemplateMakerは、YouTubeコメントページャー向けのHTML/CSSテンプレートセットを編集・プレビュー・保存する、開発者個人利用向けのデスクトップアプリケーションです。Makerと `Youtube_Comments_Pager` は独立したGitリポジトリとして管理し、Makerで保存したテンプレートセットを利用者がPagerの `templates/` 配下へ手動で受け渡す運用です。
 
-## 移行元
+## 現在の実装
 
-- Repository: `RaigingHearts/Youtube_Comments_Pager`
-- Reference commit: `cd0dc71fb85d0e9fc8653f8633351d7c97489a55`
-- Source path: `pager_template_maker/`
-- Migration type: file snapshot (source commit history is not imported)
+本リポジトリは、独立移行時の初期スナップショットから継続的に改修され、現在は次の機能・構成を含みます。
 
-## Contents
+- HTML/CSSエディターとプレビュー、表示項目の切替
+- テンプレートセットの保存・読込と `static/` 資産の保持
+- 同梱ダミーデータによる通常プレビュー
+- `dev/` 直下の開発用RAWケース検出・切替
+- `dev/real-data/` を用いた実データRAWプレビュー
+- 設定管理、I/Oアダプター、ログ等の共通基盤モジュール
+- Jinjaテンプレート処理とプレビュー出力のサニタイズ
 
-- `main.py`: 現行メーカー実装のスナップショット
-- `config.json`: プレビュー表示設定
-- `default/`: 通常プレビュー用の同梱ダミーデータとテンプレート
-- `dev/`: 開発者向けのダミーケース
-- `docs/reference/images/`: UI検討・実稼働画面の参考画像
-- `tests/`: プレビューサンプルの整合性テスト
+初期移行時のスナップショット、当時の未検証事項および関連履歴は [MIGRATION_HISTORY.md](MIGRATION_HISTORY.md) に分離して記録しています。
 
-## Migration notes
+## 開発・検証状況
 
-このスナップショットは独立移行の足場であり、単独リポジトリとしての動作確認済みリリースではありません。
+- 自動テスト、GitHub Actions、Windows 7ローカル実行の証跡は [docs/regression-validation.md](docs/regression-validation.md) を参照してください。
+- Windows 7ローカル検証ではQtWebEngine実描画スモークテストがSkipされており、Windows 7実機での実描画は未確認です。
+- `bleach==6.1.0` はPython 3.8互換性のための暫定依存であり、保守終了リスクを技術的負債として残しています。
+- 現在はソースコードを直接実行する開発者個人利用を対象としています。インストーラーや実行ファイルの配布パッケージは提供していません。
+- 一般向け公開・第三者配布を目的とするものではありません。
 
-- HTML/CSSはMaker内のテンプレートセットとして保存し、Pagerへは利用者が手動でコピーします。MakerからPagerへの自動コピーは行いません。
-- `requirements.txt` はMakerが直接importするパッケージを記載しています。Windows 7 / Python 3.8.10での依存バージョン確定は別途検証します。
-- 実データは含めません。開発者用の実データケースは個別に手動配置し、Git管理対象外とします。
-- リリース配布用ではなく、開発者個人の作業用リポジトリとして扱います。
+## 実行環境・依存関係
 
-## Initial source files
+依存パッケージは `requirements.txt` を参照してください。現在の検証基準にはPython 3.8系が含まれます。実際の利用環境に合わせて依存関係をインストールし、リポジトリルートから `main.py` を起動します。
 
-各ファイルの移行元は上記参照コミットに固定されています。今後の独立開発では、このスナップショットを初期状態としてMaker側で変更します。
+## 主なディレクトリ
 
+- `modules/foundation/`: アプリケーションパス、設定管理、I/Oアダプター、JSON読込、ログ
+- `modules/preview/`: 開発ケース検出、プレビュー用データ変換、実データRAWプレビュー
+- `modules/templates/`: テンプレートマーカー処理、テンプレートセットの保存・読込
+- `default/`: 通常プレビュー用の同梱データとテンプレート
+- `dev/`: 開発用ケースおよび開発者が配置する実データ
+- `tests/`: 自動テスト
+
+---
 
 ## テンプレートセットの保存と受け渡し
 
